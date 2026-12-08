@@ -1,158 +1,186 @@
 ---
 name: cartoon-audio-short
-description: Make a vertical animated cartoon short (2D bean-head characters in a colourful inked 3D world). Offers 10 ideas, writes the script, then turns the user's voiceover into a finished MP4 with music and SFX at half the voice level; can also make a silent/captioned cut before the voice exists. Use for any cartoon short or animated story video request.
+description: Make a vertical animated cartoon short. Offers 10 ideas, writes the script, then turns the user's voiceover into a finished MP4 with music and SFX at half the voice level. Use for any cartoon short or animated story video request.
 ---
 
 # Cartoon short: idea → script → voiceover → finished MP4
 
-The look: flat 2D bean-head cartoon characters (canvas-drawn cards, stick limbs, ink-dot hands, plum thick-thin outline) in a colourful 3D world with near-black ink outlines, painted textures, light shafts, depth-of-field and gliding cameras. Output: 1080x1920, 30 fps, exactly as long as the voiceover. The user's voice is unchanged. Music and SFX are synthesized and sit at 50 % of the voice level.
+**The look:** flat 2D bean-head cartoon characters (canvas-drawn "cards" with plum outlines) in a colourful 3D world with black ink outlines, painted textures, depth-of-field and gliding cameras. The output is 1080x1920, 30 fps, exactly as long as the voiceover. The user's voice is unchanged. The music bed and SFX are synthesized and sit at 50 % of the voice level.
 
-Proven on "O homem que vendeu a Torre Eiffel" (PT-BR, 37.4 s, 9 shots, 3 sets): `kit/web/world.js` + `kit/web/story.js` are that worked example.
-
-Everything runs on Node + ffmpeg + Playwright Chromium (no Python, no numpy, no whisper needed). Tested on Windows 11 with an Intel iGPU: ~0.35 s/frame on the GPU path, so a 37 s short renders in ~7 min.
+Proven on "The Soldier Who Never Left" (19.7 s, 8 shots).
 
 ## Rules
-- Stories, characters and shots are always original. Never recreate another creator's video shot for shot; offer an original take on the same idea instead.
+
+- Stories, characters and shots are always original. Never recreate another creator's video shot for shot. Offer an original take on the same idea instead.
 - No real, named living people as characters, and no brand mascots or logos.
-- Captions only if the user asks (`CAPTIONS` in story.js: `none` | `phrase` | `word`). Diegetic text (a sign, a newspaper) is fine and must read correctly (not mirrored) and fit its texture.
-- Narration language = the user's language (write numbers as words in the script; captions may show digits).
-- Never edit or re-time the voice. The picture is timed to it; every visual reaction lands 0-3 frames before its word.
-- Audio levels: music bed at 50 % of the voice's gated RMS (−6 dB); SFX at ≤ 50 % with peaks ≤ 0.7× the voice peak. Always mix with `tools/mix.mjs`. No ducking or compression; only one linear gain + a peak limiter on the whole mix (`tools/finish.mjs`).
+- No captions unless the user asks. Diegetic text (a carved message, a sign) is fine, and it must read correctly (not mirrored).
+- Never edit or re-time the voice. The picture is timed to it, and every visual reaction lands 0-3 frames before its word.
+- Audio levels: the music bed sits at 50 % of the voice level (−6 dB, gated RMS). SFX sit at 50 % or slightly less, with peaks capped so no hit pokes out over the narration. Always mix with `mix.py`, never by hand. Use no ducking or compression that would change this ratio; only one linear gain plus a peak limiter goes on the whole mix.
 - Keep the user informed with a task list. Send a stills contact sheet before the long render.
 
 ## Stage 1: Intake (always first)
-If an audio file is already attached, skip to Stage 4 (use the script for timing if given). Otherwise ask one AskUserQuestion: "Where are you starting from?"
-- **Voiceover ready:** ask for the upload plus the script text.
-- **I have a script, need the voiceover:** tighten per Stage 3, give it back with recording tips, ask for the upload.
-- **Need video ideas and a script:** go to Stage 2. Ask the target length if not given (default 20-30 s; 45-60 s allowed).
-- **"Make the video without audio":** ask whether they want captions + music/SFX, captions only, or fully silent; time the picture to the script at ~3.4 words/s (+0.35 s per sentence end), build Stage 4 with a synthetic `web/timing.js`, and tell them a recorded voice will re-time everything later.
+
+If an audio file is already attached, skip to Stage 4. If a script was also given, use it for the timing. Otherwise ask one AskUserQuestion (or plain text if that tool is missing): "Where are you starting from?"
+
+- **Voiceover ready:** ask them to upload it, plus the script text if they have it (the script makes the timing exact). Go to Stage 4 when it arrives.
+- **I have a script, need the voiceover:** tighten the script per Stage 3 if needed, give it back with recording tips, ask for the upload, then go to Stage 4.
+- **Need video ideas and a script:** go to Stage 2.
+
+Also ask the target length if they haven't said. The default is 20-30 s; 45-60 s is allowed.
 
 ## Stage 2: 10 video ideas
-Exactly 10, numbered; ask for a number (or "more"). Each: **Title** (5-8 words), **Hook line** (paradox stated as fact), **Twist** (one line), **Why it animates well** (2-3 big visual moments), **True or legend** (documented / disputed / folklore).
-- One surprising story with a physical cause and effect; an everyman; escalating stakes; a twist in the last line; a setting buildable from primitives + cards.
-- Mix eras and themes. Verify anything presented as true with a web search before offering it (cite sources). Viral legends are framed as "legend says". Nothing graphic, nothing political, no living people as the butt of a joke. Tragedies (deaths) only with a careful tone.
 
-## Stage 3: Script
-Narration only, ~3.7 words/s (20 s ≈ 75 words, 30 s ≈ 110, 60 s ≈ 220). Formula (measured on 20 reference shorts):
-1. **Hook**, sentence 1, no setup: the absurd fact (10-16 words max).
-2. **Setting** in 1-2 lines, present tense: when, where, who, one concrete detail.
-3. **Escalation**, 2-4 beats, each bigger; others doubt or mock; one exaggeration joke.
-4. **Pivot** ("But…", "You see,…") to the real mechanism, often with an everyday analogy.
-5. **Twist / payoff**: short and ironic; the video ends on its last word.
-Plain spoken language, contractions, ~8-15 words per sentence, numbers as words. Never describe what the viewer already sees. One sentence per line.
+Give exactly 10 ideas in one reply, numbered, and ask the user to reply with a number (or "more"). Each idea gets:
 
-Reply with: the script in a copyable block (word count + estimated length), a one-paragraph visual plan, recording tips, and "Upload the voiceover when it's ready and I'll make the full video."
+- **Title** (5-8 words, curiosity-driven, e.g. "The Soldier Who Never Left").
+- **Hook line:** the first spoken sentence, a paradox stated as fact ("A man sold the Eiffel Tower. Twice.").
+- **The twist** in one line (the ironic payoff that ends the video).
+- **Why it animates well:** the 2-3 big visual moments (a collapse, a reveal, a chase).
+- **True or legend:** say plainly whether it is documented history, a disputed account or folklore.
 
-Recording tips (give the ones that fit the user):
-- One steady, warm narrator voice; export voice only, no music; mp3 or wav.
-- **ElevenLabs:** Multilingual v2/v3, a deep narrator voice, speed 1.05-1.1, stability 45-55 %.
-- **Google AI Studio (Gemini TTS, "Generate speech"):** pick a deeper voice than the default (Charon = informative, Orus = firm, Gacrux = mature, Algenib = gravelly); put the tone in the *Scene* field (e.g. "narrator telling a curious story for a short video, engaging and slightly ironic, short pauses at sentence ends, a longer pause before the twist"); one sentence per line; temperature 0.7-1.
-- Natural pauses at sentence ends make the automatic timing exact.
+What makes an idea "perfect" for this format:
 
-## Stage 4: Build the video (after the voiceover arrives)
-Do everything without stopping; ask only if timing cannot be resolved.
+- One surprising story with a physical cause and effect you can show.
+- A clear everyman character, stakes that escalate, and a twist in the last line.
+- A setting that can be built from simple 3D shapes plus cartoon cards (towns, bridges, ships, castles, deserts, labs, palaces).
+- Mix the 10 across eras and themes: ancient, medieval, 1800s, modern, science, animals, inventions, disasters, weird laws, lucky accidents.
+- For anything presented as true, verify the key facts with a web search before offering it. Don't present a viral legend as fact. If the user wants it anyway, frame it as "legend says".
+- No real living people as the butt of a joke, nothing graphic and nothing political.
 
-### 4.0 Kit
-The kit is in this skill folder at `kit/` (treat it as read-only). Locate the skill folder (`~/.claude/skills/cartoon-audio-short/`), then:
-```
-node <skill>/kit/tools/setup.mjs <projectDir>
-```
-It copies `web/` (engine + example story) and `tools/` into the project, installs Playwright if missing and checks ffmpeg and headless Chromium. three.js r160 is vendored (`web/three.module.js`). Requirements: Node 20+, ffmpeg on PATH, Playwright Chromium (`npx playwright install chromium-headless-shell` if missing). On Windows, clone/copy into short paths if git reports "'$GIT_DIR' too big" (long-path limit).
+## Stage 3: Script (after they pick)
 
-| File | Role | Per story? |
-|---|---|---|
-| `web/main.js` | engine: toon materials, cards, fx sprites, colour pass → normal/depth pass → ink + DOF + grade → 2D composite (crossfades, captions), `LIGHTS` presets | rarely |
-| `web/paint.js` | painted canvas textures (planks, plaster, wallpaper, grass, cobble, stone, roof, Haussmann facade, iron lattice, cloth, water, signs, sky, clouds) | add painters |
-| `web/world.js` | **the story's sets**: `buildWorld(ctx)` returns `{sets, anim, clouds}` | yes |
-| `web/story.js` | **shots, cameras, DOF, actors, fx, crossfades, world animation, captions** | yes |
-| `web/timing.js` | generated phrase/word frames (`tools/timing.mjs`) | generated |
-| `web/toonbase.js` | the Pen character library (toon.ts from github.com/mromidev/claude-animated-shorts, MIT, types stripped) | never |
-| `web/castx.js` | story cast on top of Pen: `OUTFITS`, `POSES`, extra `FACE`s, hats, props | yes |
-| `web/toon.js` | built = toonbase + castx (`node tools/build-toon.mjs`) | generated |
-| `web/fx.js` | flat effect sprites (coin, bulb, bills, puff, sweat, sparkle, question) | add kinds |
-| `tools/render.mjs` | Playwright renderer (`frames "0-N"`, stills lists, `RESUME=1`, GPU → SwiftShader fallback) | — |
-| `tools/timing.mjs`, `audio.mjs`, `mix.mjs`, `finish.mjs`, `sheet.mjs`, `charsheet.mjs` | timing, sound, mix, encode+QA, contact sheets, cast test | `audio.mjs` cue table per story |
+Write the narration only (no stage directions in the spoken text), sized at about 3.7 words/s: 20 s ≈ 75 words, 30 s ≈ 110, 60 s ≈ 220. Formula:
+
+1. **Hook** (sentence 1, no setup): the absurd fact.
+2. **Setting** in 1-2 lines: when, where, who, a concrete detail.
+3. **Escalation**, 2-4 beats, each bigger. Others doubt or mock. Use one exaggeration joke.
+4. **Mystery or pivot:** "But when..." / "You see," introduces the real mechanism, often with an everyday analogy.
+5. **Twist / payoff:** short, ironic, and the last words of the video.
+
+Use plain spoken English, contractions, sentences around 8-15 words, and numbers written as words. Never describe what the viewer already sees.
+
+Then reply with:
+
+- The script in a copyable block, with the word count and estimated length.
+- A one-paragraph visual plan (the shots you'll animate).
+- Recording tips: one steady, warm narrator voice; ElevenLabs works well (a deep narrator voice, speed about 1.05-1.1, stability about 45-55 %). Mp3 or wav is fine. Leave natural pauses at sentence ends. Export without music.
+- The ask: "Upload the voiceover when it's ready and I'll make the full video."
+
+Keep the final script text. It drives the timing in Stage 4, so no speech recognition is needed. If they recorded a changed version, ask for the final text.
+
+## Stage 4: Build the video (after the voiceover is uploaded)
+
+Do everything from here without stopping. Ask only if the timing cannot be resolved.
+
+### 4.0 Get the kit
+
+The code kit ships inside this skill folder at `cartoon-short-kit/`:
+
+- `engine/`: `index.html`, `main.js` (renderer, cards, ink, DOF, grade), `paint.js` (painted textures), `roman.js` (cast), `motion.js` (motion helpers).
+- `example/soldier/`: the worked example (`story.js` shot plan, `audio.py` cue table, `stills.jpg`).
+- `tools/`: `setup.sh`, `timing.py`, `render.mjs`, `sheet.py`, `finish.sh`.
+
+Locate the folder with `find / -name SKILL.md -path "*cartoon-audio-short*" 2>/dev/null` and treat its `cartoon-short-kit/` as read-only (setup only writes `vendor/toon.ts` there on first run).
+
+Then run `bash <skill>/cartoon-short-kit/tools/setup.sh ~/shorts/<slug>`. It copies the engine (into `web/`), the example story and audio cue table, and the tools into the project. It fetches three.js r160 (npm, falling back to a sparse git clone) and the `toon.ts` Pen library from github.com/mromidev/claude-animated-shorts (both MIT), strips the types from `toon.ts` with Node 22 `module.stripTypeScriptTypes`, builds `web/toon.js`, and links a global Playwright. The first run needs network access to npm or GitHub.
+
+- Requirements: Node 22.6+, Python 3 with numpy + Pillow, ffmpeg, and Playwright with Chromium (`npm i -g playwright && npx playwright install chromium` if missing).
+- If package registries are blocked, git over GitHub usually works. Never disable TLS or route around the proxy.
+- Chromium: use the pre-installed Playwright browser with `--use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist`. That gives CPU WebGL at about 3-10 s per frame.
 
 ### 4.1 Timing
-```
-node tools/timing.mjs voice.wav script.txt      # --noise -38 --min 0.18 by default
-```
-ffmpeg silencedetect → speech segments → DP alignment of script phrases (split at . ! ? and line breaks) by syllables vs duration, preferring phrase ends at real pauses. Writes `web/timing.js` (`TOTAL`, `PHRASES[{text,a,b,on,off}]`, `WORDS`) and `work/phrases.json`. Check the printed table: each phrase's `on` should sit at a pause end. If there are fewer segments than phrases it warns and splits by syllables: lower `--min` (0.12) or `--noise` (−45). Claude cannot hear audio: with no script, ask for it.
-Total frames = round(duration × 30). Phrase `a` = onset − 3 frames (first = 0).
 
-### 4.2 Shot plan (write it before code)
-One row per shot: frames, words, set, light, camera move, characters/poses/expressions, fx and SFX cue.
-- Frame 0 is already the hook image. Usually one shot per phrase; merge tiny phrases.
-- Illustrate every sentence literally; props carry the jokes.
-- Vary sizes: hook MCU → wide reveal → insert on the key object → two-shot → reaction close-up → environment move for the payoff.
-- Light for beats: `day` normal, `golden`/`room` for decline or intrigue, `night` for explanation/consequence. A time jump gets a 6-frame white flash.
-- Place changes get a 7-frame crossfade (`XFADE` in story.js) where the outgoing shot keeps moving; hard cut only for the sting.
-- The twist line gets a sting (music stops, low hit, push-in with 3° roll). The last shot's physical payoff lands on the final word.
-- Easiest workflow (used by the example): author the story on a fixed draft timeline (`OLD` frames per phrase), then `warp()` maps it onto the voice's phrase starts from timing.js. Re-recording the voice then only needs `timing.mjs` + re-render.
+Run `python3 timing.py voice.mp3 script.txt --out work`.
 
-### 4.3 World (`web/world.js`)
-Build from primitives with painted textures: `tbox` (constant texel density), `add`, `toon` (2-step gradient), `texR`, `shaft` (additive light beam, never inked). Sets live far apart (e.g. x = 0, ±1000) and only the shot's set is visible. Fog = horizon colour.
-- Set pieces are pivoted groups driven by 0..1 progress in `world(f, anim)` (eased, staggered, spring overshoot).
-- Signs: `MeshBasicMaterial` (unlit) so they stay readable; size the font to the texture (`P.sign` does not shrink text: "VENDE-SE" at 150 px overflowed a 768 px canvas).
-- Keep one big landmark's signs from overlapping (move or hide a banner when a new tag hangs in the same place).
+- With whisper or faster-whisper installed, it uses word timestamps.
+- Otherwise it aligns script phrases (split at punctuation) to silence-detected speech segments, with a DP that matches syllables to duration and penalises sentence ends inside a segment and long gaps inside a phrase.
+- With no ASR and no script, ask for the script. Claude cannot hear audio.
 
-### 4.4 Cast (`web/castx.js` → `node tools/build-toon.mjs`)
-Measured proportions (from the reference study): 3.5 head-heights, bean head h/w ≈ .94, stick limbs ≈ .055 head width in a darkened jacket colour, ink-dot hands, plum ink `#241726`, thick-thin outline weighted away from the light, no catchlights, no blush (except story-motivated embarrassment). Card = 1.35 × 2.25 m, design canvas 600 × 1000, soles at y = 975, head centre ≈ 1.5 m.
-- Spec fields: `who, face, arms:[left,right], blink, look, prop, stamped, blush, walk, squash, noHat`.
-- Poses (`POSES`, offsets from the shoulder in head-heights, `f` = hand in front): hang, hip, point, up2, hold, holdHigh, give, face, chin, shrug, stamp, stampDown, wave. Add new ones there.
-- Faces: Pen set (neutral, stern, grin, laugh, whistle, nervous, shock, relief, dazed, pained, smile…) + sly, smirk, doubt, greedy, worried, embarrassed, sad, idea.
-- Hats: bowler, beret, tophat, cap, hair, bald; extras: monocle, glasses, beard, apron, tie, bow tie. Props: newspaper, document (+stamp), briefcase, envelope; add more in `drawProp` using the hand points.
-- Render `node tools/charsheet.mjs stills/chars.png` (edit `web/charsheet.html`) and look at it before using new designs.
-- Cards turn on yaw only, get a contact blob (~0.95 × 0.38 m) and an alpha-tested shadow, and are never inked by the world pass. Card keys come from rounded values so canvases redraw only on visible change.
+Check `work/phrases.json`: pauses should fall at sentence ends. Total frames = round(duration × 30).
 
-### 4.5 Motion
-- Cameras: `camKeys(keys, f)` with smootherstep glides (18-45 f) or `e:'out'` bursts; every hold creeps (no static ≥ 4 f; push-ins 0.15-0.35 %/f); 3-5° rolls on drama; `kick()` 7-frame flip-shakes on impacts.
-- Characters never freeze: `idle()` bob/roll on every card, `blinkAt()` every ~3 s for 4 f, spring overshoot on gestures, walk bob 3-7 %.
-- Secondary motion: flag, swinging tags, water scroll, chandelier sway, falling coins/bills, sweat drops.
-- Lens: DOF `{focus, amt}` per shot: close-ups 9-12 px, mediums 3-6, wides 0; focus on the eyes; racks ~14 f.
+### 4.2 Shot plan (`work/PLAN.md` before code)
+
+Make one row per shot: frames, words, setting, light, camera move, characters/poses/expressions, effects and SFX cue.
+
+- Frame 0 is already the hook image.
+- Usually one shot per phrase. Merge tiny phrases into the next shot.
+- Illustrate every sentence literally. Props carry the jokes.
+- Vary shot sizes: hook MCU → wide reveal → two-shot → insert close-up on the key object → reaction close-up → environment move for the payoff.
+- Use light for beats: day for normal, golden for decline or drama, night-blue for explanation. A time jump gets a 6-frame white flash.
+- The twist line gets a sting (music stops, low hit, push-in with roll). The last shot's physical payoff lands on the final word.
+
+### 4.3 World (`web/main.js`)
+
+Keep the engine sections: toon materials, ink contract, add/tbox, sky, lights, cards, render targets/post, applyLight, drawActors, swapForNd, renderFrame. Replace the example world between `// ---------- world ----------` and `// ---------- cards ----------`, plus the story parts of `worldState()`.
+
+- Build from primitives with painted canvas textures (`paint.js`: planks, beams, rotten wood, stone, moss/ivy, grass, dirt, plaster, roof tiles, marble, banners, carved text). Write new painters in the same flat-with-dark-seams style.
+- Use `tbox` for constant texel density, a 2-step toon gradient, and fog = horizon colour.
+- Background: hills (half-buried spheres), mountains (cones + snow caps), cypress/pine trees, distant houses, painted cloud billboards.
+- Set pieces (collapses, falls, doors) are pivoted groups driven by 0..1 progress from `worldAt(f)`, with eased and staggered parts.
+- Curved diegetic text uses planar UVs. Check it isn't mirrored.
+
+### 4.4 Cast (`web/roman.js` → `web/toon.js`)
+
+- `romanFront(p, outfitKey, opts)` draws on a 600x1000 design canvas with soles at y=975. The card is 2.25 m tall, so 1 unit = 0.00225 m.
+- Add outfits to `OUTFITS` (tunic/cape/armor/helmet/hair/cap/beard/apron/dress/toga) and new headgear and props in the same style.
+- Arm poses: hang, spear, point, up, wave, hip, belly, temple (+swirl), lift, reach (+lift), cheek, shield, cross, thumb.
+- Expressions: the toon.ts `FACE` set plus snore, stubborn, squint. Extend `FACE` for more.
+- Rebuild after edits with `cat web/toonbase.js web/roman.js > web/toon.js`. Render a character test sheet before using new designs.
+- Billboards turn on yaw only, get a contact blob and an alpha-tested shadow, and are never inked by the world pass.
+- Build card keys from `q()`-rounded values (so the canvas redraws only on visible change).
+- A detached part (e.g. a lifted helmet) is its own card, aligned with `headCenter(seed)`: y = DECK + (partY − hc) × 0.00225.
+
+### 4.5 Motion: smooth and alive (`web/motion.js`)
+
+- Cameras: `camFromKeys(keys, f, {kicks})`. Use smootherstep glides (18-45 f), easeOut for reveals and whips, and path via-points (Catmull-Rom) for curved moves. Every hold creeps and nothing is static for 4+ frames. Use 3-5° rolls on drama and 7-frame flip-shakes on impacts.
+- Continuity: prefer continuous moves (pull back from a close-up into the wide, rack focus, crane through the deck, push into an object). Hard cut only on place or time jumps, with a flash.
+- Characters never freeze: apply `idle(f, seed)` to every card, `blinkAt` blinks, and head bobs on stressed words.
+- Actions: anticipation → back overshoot → spring settle. A stamp is a 2-frame dip + dust puff + kick. Laughs are an alternating tilt + bob.
+- Secondary motion: banner cloth waves, leaves/dust/drips/Zzz effect cards, flowing water. Something always moves.
+- Walks: `walk()` gives distance + step phase. Feet planted, bob 3-7 %.
+- Lens: DOF on close-ups and mediums (cInf 8-14 px), focus on the eyes. Wides are sharp. Racks take ~14 f.
 
 ### 4.6 Look check (before the full render)
-`node tools/render.mjs stills/a "15,100,…"` (shot middles, transitions, key actions) then `node tools/sheet.mjs stills/a stills/sheet_a.jpg 8`. Look at it and fix:
-- Narrow frame: half-width = d·tan(hfov/2), hfov = 2·atan(tan(vfov/2)·0.5625); at 4 m / fov 40 that is ±0.8 m. Stage characters in depth; check nobody is cut off (a 4.7 m shot with the subject 1.1 m off-centre loses him).
-- Faces: a hand raised to the head must be drawn after the head (`up2`, `face` are front poses).
-- Close-ups after a cast change: the Pen cast has a smaller head than chunky cards, so re-aim MCU cameras at the head (≈1.5 m) and come ~30 % closer.
-- Bars/rails across faces, cameras inside geometry, props < 2 m from the lens, mirrored or overflowing text.
-- `world()` gets the story frame `S.f`: never warp it twice (tags vanished once because of that).
+
+Render stills at each shot's middle plus the transitions and key actions: `node render.mjs stills/a "5,40,..."` then `python3 sheet.py stills/a stills/sheet_a.jpg`. Look at the sheet and fix these traps:
+
+- Narrow vertical frame: horizontal half-width = d·tan(hfov/2), with hfov = 2·atan(tan(vfov/2)·0.5625). At 4 m and fov 40 that is ±0.8 m, so stage characters in depth.
+- Railings or posts across faces (camera inside the rail or ~2.5 m up). The camera path through houses, roofs or bushes. Foreground props under ~2 m away. The hero hidden behind a pillar.
+- Mirrored text. A detached-part card offset the wrong way.
+- Extrude material groups: 0 = caps, 1 = sides+top.
+- Missing ink: debug the edge-only output. Ink radius ~2.5 px at 1080. The sky counts as far depth, not a card.
+
 Send the sheet to the user with a one-line shot summary, then start the full render.
 
-### 4.7 Sound
-Edit the cue table in `tools/audio.mjs` (frames are story frames; `T()` maps them onto the voice). Music: sneaky 1920s pizzicato march (kick/brush snare, plucked bass, off-beat stabs, clarinet melody, brass pad) that stops at the twist, then a low drone and a 3-note button on the last word. SFX synths: whoosh, ting, thunk, low hit, clank, step, flutter, boing, pop.
-```
-node tools/audio.mjs            # out/music.wav, out/sfx.wav (TOTAL from web/timing.js)
-node tools/mix.mjs voice.wav    # out/premix.wav; prints music −6.0 dB vs voice, SFX ≤ −6 dB, peak ≤ 0.7x
-```
-Lock picture timing before sound; any timing change means re-running audio + mix.
+### 4.7 Sound (`audio.py` → stems → `mix.py`)
+
+Rewrite the cue table for the story; the synths stay. `audio.py` writes only stems (`music.wav`, `sfx.wav`).
+
+- Music: a short march-like loop (kick/snare, plucked bass, brass pad). It stops at the twist line, then a low drone continues.
+- SFX on events (in frames/30): whooshes on big moves, thunk on stamps, rumble+crash on collapses, scrape on metal, ting on reveals, sting on the twist, creaks, snap, splash, snore, leaves, water ambience.
+- Mix with `python3 mix.py voice.mp3 music.wav sfx.wav`. It sets music to exactly 50 % of the voice's gated RMS (−6 dB) and SFX to 50 % with peaks capped at 0.7× the voice peak. It prints the measured levels: confirm music shows −6.0 dB vs voice and SFX is at or below that.
+- Lock picture timing before making sound. Any timing change means re-running `audio.py` and `mix.py`.
 
 ### 4.8 Render + finish
-```
-node tools/render.mjs frames "0-<TOTAL-1>"     # Bash run_in_background; RESUME=1 resumes; GL=swiftshader forces CPU
-node tools/finish.mjs "Title" frames out/premix.wav
-```
-finish: one linear gain to −14 LUFS + limiter (true peak ≤ −1 dBFS), H.264 CRF 17 + AAC 192k, QA for frozen spans ≥ 0.4 s and black frames, `out/qa_sheet.jpg`. Look at the sheet; fix any freeze/black. Deliver with SendUserFile plus a few lines per shot; offer captions on/off, tweaks, or the next idea.
 
-## Look targets (measured on 20 reference shorts; numbers, not adjectives)
-- Format: voice starts at frame 1-4, no intro/outro; 3.5-4.1 words/s; loudness −14 LUFS; bed 5-10 dB under speech.
-- Captions when asked in reference style (`'word'`): one word at a time, white heavy sans, thin near-black outline, lower-middle, hard swaps.
-- Ink: near-black `#0b0a0c`, ~3-5 px at 1080 wide, silhouettes/depth jumps/creases only, fades 140-520 m; cards never inked by the world.
-- Colour: day median luma ~.57, no crushed blacks, sky top ~#5e93d9; golden = peach horizon with violet-blue shadows (never brown); night = blue with a moonbeam.
-- Depth: DOF on about a third of screen time, wides sharp; fog = horizon colour.
-- Camera: mostly glides and creeping holds; hard cuts rare (0-1 per video); place changes by crossfade, whip or fly-through; rolls 4-5°.
-- Light pools: window/moon shafts that also tint the characters.
+- Run `node render.mjs frames "0-<N-1>"` with Bash `run_in_background`, watched by a Monitor loop that reports progress and catches errors or process exit. `RESUME=1` continues after an interruption. Don't run heavy Python at the same time on small machines.
+- Run `bash finish.sh "Title"`. It applies one linear gain to about −14 LUFS plus a −1 dBFS peak limiter, encodes H.264 CRF 17 + AAC, runs freeze/black and loudness QA, and writes `out/qa_sheet.jpg`. Look at the sheet. Frozen spans ≥0.4 s or black frames need a fix.
+- Deliver the MP4 with SendUserFile and a few lines on what each shot shows. Offer captions, tweaks, or the next idea from the list.
 
-## Engine gotchas
-- Render targets are HalfFloat linear; the final pass ends with `#include <colorspace_fragment>`.
-- Normal/depth pass swaps materials per mesh: world → normal + view depth (alpha-tested lattices keep their holes), cards/fx → negative depth marker (ink skips them), blobs/clouds/shafts hidden, sky = alpha 0 → far.
-- Ink only on the near side of depth jumps; card pixels never get world ink.
-- DOF: 48-tap gather with a per-sample CoC test (no foreground bleed).
-- Shadow camera is centred on each shot's action (`lf: {c, span}`).
-- Crossfades render two full states per frame (7 frames per transition), so they cost a little render time.
-- Headless Chromium flags: Windows `--use-angle=d3d11`, macOS `--use-angle=metal`, Linux `--use-angle=gl`; fallback `--use-angle=swiftshader --enable-unsafe-swiftshader` (3-10 s/frame).
-- `node:module.stripTypeScriptTypes` only supports `mode: 'strip'` on Node 26.
+## Engine gotchas (kept in the kit; keep them if rebuilding)
 
-## Credits
-`kit/web/toonbase.js` is toon.ts from github.com/mromidev/claude-animated-shorts (MIT, © 2026 Mr omi), types stripped; `kit/web/three.module.js` is three.js r160 (MIT). Licences in `kit/LICENSE-toon.txt` and `kit/LICENSE-three.txt`. The reference measurements above come from that repository's reports; its reference frames are private study material and are not included.
+- `#include <fog_vertex>` / `<fog_fragment>` go on their own lines.
+- The final pass writes `linearToOutputTexel(...)` (render targets are linear HalfFloat).
+- The normal+depth pass swaps materials per mesh: world → normal/depth, cards → alpha-tested mask (rgb 0, a = depth), blobs/clouds/sky hidden, water → flat normal. Fog and shadows are off during it.
+- Ink goes on the near side of depth jumps only. Creases come from the normal dot. Card neighbours are skipped. Ink fades at ~140-520 m.
+- DOF: 48 taps with a per-sample CoC test (no foreground bleed).
+- The sun comes from az/el per light preset. The shadow camera is centred on each shot's action.
+
+## Architecture (reference for editing the kit)
+
+- `web/index.html` loads `main.js` (ES module) over a local HTTP server.
+- `main.js`: renderer, toon materials, world, cards (1200x2000 CanvasTexture planes, origin at soles), passes colour (RT samples 4) → normal/depth → ink+grade (saturation, gain/lift, vignette, flash) → DOF to screen. It exposes `window.renderFrame(f)` and `window.ready`.
+- `story.js` exports `SHOTS`, `shotAt`, `camAt`, `dofAt`, `LIGHTS`/`lightFor`, `worldAt`, `actorsAt(f, T)`, `fxAt(f, T)`. All are pure functions of the frame.
+- `render.mjs`: Playwright → `renderFrame(f)` → `toDataURL('image/jpeg', .95)` → `frames/f0000.jpg`.
+- `mix.py`: gated-RMS level lock (music and SFX at 50 % of the voice). `finish.sh`: linear loudness gain, limiter, encode, QA.
+- Characters: the Pen API from mromidev/claude-animated-shorts `templates/bridge/toon.ts`, extended in the same module scope by the cast file.
