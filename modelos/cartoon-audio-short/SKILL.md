@@ -74,9 +74,15 @@ Do everything from here without stopping. Ask only if the timing cannot be resol
 
 ### 4.0 Get the kit
 
-The code kit ships inside this skill folder at `kit/` (engine, tools, worked example, plus vendored three.js r160 and the `toon.ts` Pen library from github.com/mromidev/claude-animated-shorts, both MIT). Locate the folder with `find / -name SKILL.md -path "*cartoon-audio-short*" 2>/dev/null` and treat its `kit/` as read-only.
+The code kit ships inside this skill folder at `cartoon-short-kit/`:
 
-Then run `bash <skill>/kit/tools/setup.sh ~/shorts/<slug>`. It copies the engine and tools into the project, installs the vendored three.js, strips the types from `toon.ts` with Node 22 `module.stripTypeScriptTypes`, and links Playwright. No network is needed. If the vendored files are missing, it falls back to npm or a git clone.
+- `engine/`: `index.html`, `main.js` (renderer, cards, ink, DOF, grade), `paint.js` (painted textures), `roman.js` (cast), `motion.js` (motion helpers).
+- `example/soldier/`: the worked example (`story.js` shot plan, `audio.py` cue table, `stills.jpg`).
+- `tools/`: `setup.sh`, `timing.py`, `render.mjs`, `sheet.py`, `finish.sh`.
+
+Locate the folder with `find / -name SKILL.md -path "*cartoon-audio-short*" 2>/dev/null` and treat its `cartoon-short-kit/` as read-only (setup only writes `vendor/toon.ts` there on first run).
+
+Then run `bash <skill>/cartoon-short-kit/tools/setup.sh ~/shorts/<slug>`. It copies the engine (into `web/`), the example story and audio cue table, and the tools into the project. It fetches three.js r160 (npm, falling back to a sparse git clone) and the `toon.ts` Pen library from github.com/mromidev/claude-animated-shorts (both MIT), strips the types from `toon.ts` with Node 22 `module.stripTypeScriptTypes`, builds `web/toon.js`, and links a global Playwright. The first run needs network access to npm or GitHub.
 
 - Requirements: Node 22.6+, Python 3 with numpy + Pillow, ffmpeg, and Playwright with Chromium (`npm i -g playwright && npx playwright install chromium` if missing).
 - If package registries are blocked, git over GitHub usually works. Never disable TLS or route around the proxy.
