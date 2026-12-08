@@ -1,9 +1,0 @@
-<!DOCTYPE html><html><body style="margin:0;background:#9cc3e6">
-<canvas id="c" width="2400" height="1100"></canvas>
-<script type="module">
-import { drawChar } from './toon.js';
-const c = document.getElementById('c'), g = c.getContext('2d');
-const L = [['lustig','sly',['hip','up2']],['lustig','idea',['hang','hang'],'newspaper'],['lustig','grin',['hang','stamp'],'document'],['poisson','greedy',['hang','give'],'briefcase'],['poisson','embarrassed',['face','face'],null,1.5],['poisson','shock',['hang','give'],'envelope'],['d1','doubt'],['d2','greedy'],['d3','worried'],['d4','sad',['shrug','shrug']],['d5','smirk',['point','hang']],['lustig','sad',['hang','hang']]];
-L.forEach(([who,face,arms,prop,blush],i)=>{ g.save(); g.translate((i%6)*400,Math.floor(i/6)*550); g.scale(0.55,0.55); g.translate(64,0); drawChar(g,{who,face,arms,prop,blush,stamped:true}); g.restore(); });
-window.done = true;
-</script></body></html>
