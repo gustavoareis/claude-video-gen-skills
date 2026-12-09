@@ -10,15 +10,26 @@ Commands
   delete   Delete own voice:   voice.py delete voice_xxx
   voices   List favorite voices (there is NO default voice: always pass --voice)
   fav      Manage favorites:   voice.py fav add NOME [--kind K] [--desc D] | voice.py fav remove NOME
-  usage    Show today's quota use per model
+  usage    Show today's quota use per key and model
+  keys     Check every key in key.txt (never prints the keys)
   page     Build voices.html from a candidates JSON:  voice.py page candidates.json [--open]
   trim     Cut a WAV:          voice.py trim in.wav out.wav --seconds 12
 
-The API key is read from key.txt next to this file (or GEMINI_API_KEY). It is never printed.
+ElevenLabs fallback (paid credits, key in elevenlabs_key.txt):
+  el-say      voice.py el-say --file roteiro.txt --voice NOME_OU_ID [--out f.wav] [--speed 1.1] [--yes]
+  el-voices   voice.py el-voices [--search texto] [--gender male|female]
+  el-map      Link a favorite to an ElevenLabs voice:  voice.py el-map "Narrador Profundo" VOICE_ID
+  el-credits  Show remaining ElevenLabs credits
+
+API keys: key.txt next to this file, ONE KEY PER LINE (optional label: `nome = CHAVE`; `#` starts a comment).
+GEMINI_API_KEY, if set, is tried first. Keys are never printed. When a key hits its limit (HTTP 429) or fails,
+the next key is tried; each model is tried on every key before falling back to a weaker model.
+Exit code 3 = every key and model is exhausted (fallback: ElevenLabs, see SKILL.md).
 """
 import argparse
 import base64
 import datetime as dt
+import hashlib
 import io
 import json
 import os
@@ -34,6 +45,9 @@ KEY_FILE = os.path.join(HERE, "key.txt")
 CONFIG_FILE = os.path.join(HERE, "config.json")
 USAGE_FILE = os.path.join(HERE, "usage.json")
 VOICES_FILE = os.path.join(HERE, "voices.json")
+EL_KEY_FILE = os.path.join(HERE, "elevenlabs_key.txt")
+EL_BASE = "https://api.elevenlabs.io"
+EL_MODEL = "eleven_multilingual_v2"
 BASE = "https://generativelanguage.googleapis.com/v1beta"
 
 # Fallback order. Each model has its own free daily quota (per Google project).
@@ -45,7 +59,6 @@ MODELS = [
 ]
 # Models that accept designed voices (voice_... ids).
 CUSTOM_VOICE_MODELS = {"gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"}
-DAILY_LIMIT = 10           # assumed free-tier requests/day per model; Google's 429 wins
 MAX_WORDS = 1500           # per request (~10 min of audio)
 
 STUDIO_VOICES = {
@@ -80,24 +93,62 @@ def save_json(path, data):
         json.dump(data, f, ensure_ascii=False, indent=2)
 
 
-def api_key():
-    key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if not key:
-        try:
-            with open(KEY_FILE, encoding="utf-8-sig") as f:
-                key = f.read().strip()
-        except OSError:
-            pass
-    if not key:
-        die(f"Nenhuma API key. Cole sua chave em {KEY_FILE}")
-    return key
+EXIT_EXHAUSTED = 3
 
 
-def request(method, path, body=None, timeout=600):
+def load_keys():
+    """List of dicts {label, id, key}. id is a short hash, safe to store; the key itself is never printed."""
+    raw = []
+    env = os.environ.get("GEMINI_API_KEY", "").strip()
+    if env:
+        raw.append(("env GEMINI_API_KEY", env))
+    try:
+        with open(KEY_FILE, encoding="utf-8-sig") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        lines = []
+    n = 0
+    for line in lines:
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        n += 1
+        label, key = f"chave {n}", line
+        if "=" in line:
+            left, right = (x.strip() for x in line.split("=", 1))
+            if left and right:
+                label, key = left, right
+        raw.append((label, key))
+    keys, seen = [], set()
+    for label, key in raw:
+        if key in seen:
+            continue
+        seen.add(key)
+        keys.append({"label": label, "key": key, "id": hashlib.sha256(key.encode()).hexdigest()[:10]})
+    if not keys:
+        die(f"Nenhuma API key. Cole suas chaves em {KEY_FILE}, uma por linha.")
+    return keys
+
+
+def pick_key(index=None, key_id=None):
+    keys = load_keys()
+    if key_id:
+        for k in keys:
+            if k["id"] == key_id:
+                return k
+        die("a chave dona dessa voz não está mais no key.txt")
+    i = (index or 1) - 1
+    if not 0 <= i < len(keys):
+        die(f"--key {index}: só existem {len(keys)} chave(s)")
+    return keys[i]
+
+
+def request(method, path, body=None, timeout=600, key=None):
     """Returns (status, parsed_json_or_text). Never raises on HTTP errors."""
+    key = key or pick_key()
     data = json.dumps(body).encode("utf-8") if body is not None else None
     req = urllib.request.Request(BASE + path, data=data, method=method)
-    req.add_header("x-goog-api-key", api_key())
+    req.add_header("x-goog-api-key", key["key"])
     if data is not None:
         req.add_header("Content-Type", "application/json")
     try:
@@ -210,11 +261,26 @@ def load_usage():
     return u
 
 
-def model_available(u, model):
-    until = u["blocked_until"].get(model)
-    if until and time.time() < until:
-        return False
-    return u["counts"].get(model, 0) < DAILY_LIMIT
+def slot(key, model):
+    return f"{key['id']}|{model}"
+
+
+def available(u, key, model):
+    for name in (slot(key, model), slot(key, "*")):
+        until = u["blocked_until"].get(name)
+        if until and time.time() < until:
+            return False
+    return True
+
+
+def block(u, name, seconds):
+    u["blocked_until"][name] = time.time() + seconds
+    save_json(USAGE_FILE, u)
+
+
+def is_key_problem(status, text):
+    t = text.lower()
+    return status in (401, 403) or "api key" in t or "api_key" in t or "billing" in t or "permission" in t
 
 
 def parse_retry_seconds(resp):
@@ -238,17 +304,24 @@ def resolve_voice(name):
     if not name:
         favs = ", ".join(f["name"] for f in load_json(CONFIG_FILE, {}).get("favorites", []))
         die("escolha uma voz com --voice (não há voz padrão). Favoritas: " + (favs or "nenhuma"))
-    own = load_json(VOICES_FILE, {})
-    for disp, vid in own.items():
+    for disp, info in load_json(VOICES_FILE, {}).items():
         if disp.lower() == name.lower():
-            return vid
+            return info["id"] if isinstance(info, dict) else info
     for studio in STUDIO_VOICES:
         if studio.lower() == name.lower():
             return studio
     return name  # voice_... id or extended-library id
 
 
-def tts_once(text, voice, style, model):
+def voice_owner(vid):
+    """Key id that created this own voice (None = first key, for voices saved before multi-key)."""
+    for info in load_json(VOICES_FILE, {}).values():
+        if isinstance(info, dict) and info.get("id") == vid:
+            return info.get("key")
+    return None
+
+
+def tts_once(text, voice, style, model, key):
     content = {"type": "text", "text": text}
     if style:
         content["annotations"] = [{"type": "speech_metadata", "style": style}]
@@ -258,48 +331,63 @@ def tts_once(text, voice, style, model):
         "response_format": {"type": "audio"},
         "generation_config": {"speech_config": [{"voice": voice}]},
     }
-    return request("POST", "/interactions", body)
+    return request("POST", "/interactions", body, key=key)
 
 
 def synthesize(text, voice, style=None, models=None):
-    """One request with automatic model fallback. Returns (wav_bytes, model_used)."""
+    """One request, trying each model on every key before a weaker model.
+    Returns (wav_bytes, model_used, key_label). Exits with code 3 if everything is exhausted."""
     u = load_usage()
+    keys = load_keys()
     candidates = models or MODELS
     if voice.startswith("voice_"):
         candidates = [m for m in candidates if m in CUSTOM_VOICE_MODELS]
-    last_err = "nenhum modelo disponível hoje"
+        owner = voice_owner(voice) or keys[0]["id"]
+        keys = sorted(keys, key=lambda k: k["id"] != owner)  # owner key first, others may not know the voice
+    errors = []
     for model in candidates:
-        if not model_available(u, model):
-            continue
-        for attempt in range(3):
-            status, resp = tts_once(text, voice, style, model)
-            if status == 200:
-                audio_b64 = find_audio(resp)
-                if not audio_b64:
-                    last_err = f"{model}: resposta sem áudio"
-                    break
-                u["counts"][model] = u["counts"].get(model, 0) + 1
-                save_json(USAGE_FILE, u)
-                return to_wav_bytes(base64.b64decode(audio_b64)), model
-            if status == 429:
-                wait = parse_retry_seconds(resp)
-                if wait is not None and wait <= 60 and attempt < 2:
-                    print(f"  limite por minuto em {model}, aguardando {int(wait)+1}s...", file=sys.stderr)
-                    time.sleep(wait + 1)
-                    continue
-                u["blocked_until"][model] = time.time() + (wait or 24 * 3600)
-                u["counts"][model] = max(u["counts"].get(model, 0), DAILY_LIMIT)
-                save_json(USAGE_FILE, u)
-                last_err = f"{model}: cota esgotada ({err_text(resp)[:150]})"
-                break
-            last_err = f"{model}: HTTP {status}: {err_text(resp)}"
-            if status == 400 and style and "annotation" in last_err.lower() and attempt < 2:
-                style = None  # older models reject speech_metadata: retry without style
+        for key in keys:
+            if not available(u, key, model):
                 continue
-            if status in (400, 401, 403) and "API key" in last_err:
-                die(last_err)
-            break  # 404/400/5xx -> try next model
-    die(last_err)
+            st = style
+            for attempt in range(3):
+                status, resp = tts_once(text, voice, st, model, key)
+                if status == 200:
+                    audio_b64 = find_audio(resp)
+                    if not audio_b64:
+                        errors.append(f"{key['label']}/{model}: resposta sem áudio")
+                        break
+                    u["counts"][slot(key, model)] = u["counts"].get(slot(key, model), 0) + 1
+                    save_json(USAGE_FILE, u)
+                    return to_wav_bytes(base64.b64decode(audio_b64)), model, key["label"]
+                msg = err_text(resp)
+                if status == 429:
+                    wait = parse_retry_seconds(resp)
+                    if wait is not None and wait <= 60 and attempt < 2:
+                        print(f"  limite por minuto ({key['label']}, {model}), aguardando {int(wait)+1}s...", file=sys.stderr)
+                        time.sleep(wait + 1)
+                        continue
+                    block(u, slot(key, model), wait or 24 * 3600)
+                    print(f"  {key['label']}: cota de {model} esgotada, tentando a próxima", file=sys.stderr)
+                    errors.append(f"{key['label']}/{model}: cota esgotada")
+                    break
+                if status == 400 and st and "annotation" in msg.lower() and attempt < 2:
+                    st = None  # older models reject speech_metadata: retry without style
+                    continue
+                if voice.startswith("voice_") and key["id"] != (voice_owner(voice) or keys[0]["id"]) and status in (400, 403, 404):
+                    errors.append(f"{key['label']}: voz pertence a outra conta")
+                    break
+                if is_key_problem(status, msg):
+                    block(u, slot(key, "*"), 6 * 3600)
+                    print(f"  {key['label']}: chave recusada (HTTP {status}), pulando", file=sys.stderr)
+                    errors.append(f"{key['label']}: HTTP {status}: {msg[:120]}")
+                    break
+                errors.append(f"{key['label']}/{model}: HTTP {status}: {msg[:120]}")
+                break  # 404/400/5xx -> next key/model
+    print("COTA_ESGOTADA: nenhuma chave/modelo conseguiu gerar.", file=sys.stderr)
+    for e in errors[-8:]:
+        print(f"  - {e}", file=sys.stderr)
+    sys.exit(EXIT_EXHAUSTED)
 
 
 def split_text(text, max_words=MAX_WORDS):
@@ -345,9 +433,9 @@ def cmd_say(a):
     for i, ch in enumerate(chunks, 1):
         if len(chunks) > 1:
             print(f"  parte {i}/{len(chunks)}...", file=sys.stderr)
-        wav, model = synthesize(ch, voice, a.style, models)
+        wav, model, key_label = synthesize(ch, voice, a.style, models)
         parts.append(wav)
-        used.append(model)
+        used.append(f"{model} ({key_label})")
     if a.trim:
         trim_wav(parts[0], out, a.trim)
     elif len(parts) == 1:
@@ -366,14 +454,15 @@ def cmd_design(a):
         "model": a.model or "gemini-3.8-flash-tts", "type": "prompted",
         "display_name": a.name, "gender": a.gender, "language_code": a.lang,
         "prompted": {"input": a.desc}}}
-    status, resp = request("POST", "/voices", body)
+    key = pick_key(a.key)
+    status, resp = request("POST", "/voices", body, key=key)
     if status != 200:
         die(f"HTTP {status}: {err_text(resp)}")
     vid = resp.get("id") or resp.get("name", "").split("/")[-1]
     own = load_json(VOICES_FILE, {})
-    own[a.name] = vid
+    own[a.name] = {"id": vid, "key": key["id"], "key_label": key["label"]}
     save_json(VOICES_FILE, own)
-    print(f"OK: voz '{a.name}' criada ({vid})")
+    print(f"OK: voz '{a.name}' criada ({vid}) na {key['label']}")
     if not a.no_fav:
         desc = a.desc if len(a.desc) <= 110 else a.desc[:107].rstrip() + "..."
         set_favorite(a.name, True, "criada sob medida", desc)
@@ -399,7 +488,7 @@ def cmd_list(a):
             q.append(f"{k}={urllib.request.quote(getattr(a, k))}")
     if a.lang:
         q.append(f"language_code={urllib.request.quote(a.lang)}")
-    status, resp = request("GET", "/voices?" + "&".join(q))
+    status, resp = request("GET", "/voices?" + "&".join(q), key=pick_key(a.key))
     if status != 200:
         die(f"HTTP {status}: {err_text(resp)}")
     for v in resp.get("voices", []):
@@ -409,13 +498,15 @@ def cmd_list(a):
 
 def cmd_delete(a):
     own = load_json(VOICES_FILE, {})
-    vid = own.get(a.voice, a.voice)
-    status, resp = request("DELETE", f"/voices/{vid}")
+    vid = resolve_voice(a.voice)
+    owner = voice_owner(vid)
+    status, resp = request("DELETE", f"/voices/{vid}", key=pick_key(key_id=owner) if owner else pick_key())
     if status not in (200, 204):
         die(f"HTTP {status}: {err_text(resp)}")
-    for name in [k for k, v in own.items() if v == vid] + [a.voice]:
+    vid_of = lambda v: v["id"] if isinstance(v, dict) else v
+    for name in [k for k, v in own.items() if vid_of(v) == vid] + [a.voice]:
         set_favorite(name, add=False)
-    own = {k: v for k, v in own.items() if v != vid}
+    own = {k: v for k, v in own.items() if vid_of(v) != vid}
     save_json(VOICES_FILE, own)
     print(f"OK: {vid} apagada (e removida das favoritas)")
 
@@ -446,16 +537,186 @@ def cmd_fav(a):
 
 def cmd_usage(_a):
     u = load_usage()
-    print(f"dia (Pacífico): {u['date']}")
-    for m in MODELS:
-        flag = "" if model_available(u, m) else "  (esgotado)"
-        print(f"  {m:<32} {u['counts'].get(m, 0)}/{DAILY_LIMIT}{flag}")
+    print(f"dia (Pacífico): {u['date']}  (gerações feitas hoje; 'esgotado' = Google respondeu limite)")
+    for k in load_keys():
+        print(f"{k['label']}:")
+        for m in MODELS:
+            flag = "" if available(u, k, m) else "  (esgotado/bloqueado)"
+            print(f"  {m:<32} {u['counts'].get(slot(k, m), 0)}{flag}")
+
+
+def cmd_keys(_a):
+    for k in load_keys():
+        status, resp = request("GET", "/voices?page_size=1", key=k, timeout=60)
+        state = "ok" if status == 200 else f"ERRO HTTP {status}: {err_text(resp)[:100]}"
+        print(f"{k['label']:<20} id {k['id']}  {state}")
 
 
 def cmd_trim(a):
     with open(a.src, "rb") as f:
         trim_wav(f.read(), a.dst, a.seconds)
     print(f"OK: {a.dst}")
+
+
+# ---------------------------------------------------------------- ElevenLabs fallback
+EXIT_NO_CREDITS = 4
+
+
+def el_key():
+    try:
+        with open(EL_KEY_FILE, encoding="utf-8-sig") as f:
+            for line in f.read().splitlines():
+                line = line.split("#", 1)[0].strip()
+                if line:
+                    return line.split("=", 1)[-1].strip()
+    except OSError:
+        pass
+    die(f"Sem chave do ElevenLabs. Cole em {EL_KEY_FILE}")
+
+
+def el_request(method, path, body=None, timeout=600, raw=False):
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    req = urllib.request.Request(EL_BASE + path, data=data, method=method)
+    req.add_header("xi-api-key", el_key())
+    if data is not None:
+        req.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            payload, status = r.read(), r.status
+    except urllib.error.HTTPError as e:
+        payload, status = e.read(), e.code
+    except urllib.error.URLError as e:
+        die(f"Falha de rede (ElevenLabs): {e.reason}")
+    if raw and status == 200:
+        return status, payload
+    text = payload.decode("utf-8", "replace")
+    try:
+        return status, json.loads(text) if text else {}
+    except ValueError:
+        return status, text
+
+
+def el_err(resp):
+    if isinstance(resp, dict):
+        d = resp.get("detail", resp)
+        if isinstance(d, dict):
+            return d.get("message") or d.get("status") or json.dumps(d)[:300]
+        return str(d)[:300]
+    return str(resp)[:300]
+
+
+def el_credits():
+    """(remaining, limit) or None if the key cannot read the subscription (restricted key)."""
+    status, resp = el_request("GET", "/v1/user/subscription", timeout=60)
+    if status != 200 or not isinstance(resp, dict):
+        return None
+    limit, used = resp.get("character_limit", 0), resp.get("character_count", 0)
+    return max(limit - used, 0), limit
+
+
+def el_resolve_voice(name):
+    """Favorite name with an ElevenLabs mapping -> that voice id; otherwise assume it is an ElevenLabs voice id."""
+    for f in load_json(CONFIG_FILE, {}).get("favorites", []):
+        if f["name"].lower() == name.lower():
+            if f.get("eleven"):
+                return f["eleven"], f.get("eleven_name", f["eleven"])
+            die(f"'{name}' ainda não tem voz do ElevenLabs ligada. Use: voice.py el-voices e depois "
+                f"voice.py el-map \"{name}\" VOICE_ID")
+    return name, name
+
+
+def cmd_el_say(a):
+    if a.file:
+        with open(a.file, encoding="utf-8-sig") as f:
+            text = f.read()
+    else:
+        text = " ".join(a.text)
+    text = re.sub(r"<[^<>]{1,30}>", " ", text)  # drop Gemini-style <tags>
+    text = re.sub(r"[ \t]+", " ", text).strip()
+    if not text:
+        die("texto vazio")
+    vid, vname = el_resolve_voice(a.voice)
+    model = a.model or EL_MODEL
+    cost = len(text) // 2 if "flash" in model or "turbo" in model else len(text)
+    cr = el_credits()
+    if cr:
+        print(f"ElevenLabs: ~{cost} créditos (restam {cr[0]} de {cr[1]})", file=sys.stderr)
+        if cost > cr[0]:
+            print("SEM_CREDITOS: o texto custa mais do que os créditos restantes.", file=sys.stderr)
+            sys.exit(EXIT_NO_CREDITS)
+    else:
+        print(f"ElevenLabs: ~{cost} créditos (saldo não disponível para esta chave)", file=sys.stderr)
+    if not a.yes:
+        die("rode de novo com --yes depois que o usuário aprovar o gasto")
+    out = a.out or os.path.join(os.getcwd(), dt.datetime.now().strftime("voiceover-%Y%m%d-%H%M%S.wav"))
+    settings = {"stability": a.stability, "similarity_boost": 0.75, "speed": a.speed}
+    parts, fmt = [], "pcm_24000"
+    for ch in split_text(text, 1400):
+        body = {"text": ch, "model_id": model, "voice_settings": settings}
+        status, resp = el_request("POST", f"/v1/text-to-speech/{vid}?output_format={fmt}", body, raw=True)
+        if status != 200 and fmt.startswith("pcm") and "format" in el_err(resp).lower():
+            fmt = "mp3_44100_128"  # plan without PCM: fall back to mp3
+            status, resp = el_request("POST", f"/v1/text-to-speech/{vid}?output_format={fmt}", body, raw=True)
+        if status != 200:
+            die(f"ElevenLabs HTTP {status}: {el_err(resp)}")
+        parts.append(resp)
+    if fmt.startswith("pcm"):
+        wavs = [to_wav_bytes(p) for p in parts]
+        if len(wavs) == 1:
+            with open(out, "wb") as f:
+                f.write(wavs[0])
+        else:
+            join_wavs(wavs, out)
+        secs = f"{wav_seconds(out):.1f}s"
+    else:
+        out = os.path.splitext(out)[0] + ".mp3"
+        with open(out, "wb") as f:
+            f.write(b"".join(parts))
+        secs = "mp3"
+    print(f"OK: {out}")
+    print(f"voz: {vname} (ElevenLabs) | modelo: {model} | {secs}")
+    if a.open:
+        open_file(out)
+
+
+def cmd_el_voices(a):
+    q = ["page_size=100"]
+    if a.search:
+        q.append("search=" + urllib.request.quote(a.search))
+    status, resp = el_request("GET", "/v2/voices?" + "&".join(q), timeout=60)
+    if status != 200:
+        die(f"ElevenLabs HTTP {status}: {el_err(resp)}")
+    for v in resp.get("voices", []):
+        lab = v.get("labels") or {}
+        if a.gender and lab.get("gender") != a.gender:
+            continue
+        if v.get("category") == "professional" and not a.all:
+            continue  # library voices: blocked by the API on the free plan (HTTP 402)
+        desc = " ".join(x for x in (lab.get("gender"), lab.get("age"), lab.get("accent"),
+                                    lab.get("description") or lab.get("descriptive"), lab.get("use_case")) if x)
+        print(f"{v.get('voice_id'):<22} {v.get('name', '')[:28]:<28} {v.get('category', ''):<11} {desc[:70]}")
+
+
+def cmd_el_map(a):
+    cfg = load_json(CONFIG_FILE, {})
+    for f in cfg.get("favorites", []):
+        if f["name"].lower() == a.favorite.lower():
+            f["eleven"] = a.voice_id
+            if a.label:
+                f["eleven_name"] = a.label
+            save_json(CONFIG_FILE, cfg)
+            print(f"OK: {f['name']} -> ElevenLabs {a.label or a.voice_id}")
+            return
+    die(f"'{a.favorite}' não está nas favoritas")
+
+
+def cmd_el_credits(_a):
+    cr = el_credits()
+    if not cr:
+        status, resp = el_request("GET", "/v2/voices?page_size=1", timeout=60)
+        print("chave ok (sem permissão para ver o saldo)" if status == 200 else f"ERRO HTTP {status}: {el_err(resp)}")
+        return
+    print(f"ElevenLabs: restam {cr[0]} de {cr[1]} créditos neste ciclo")
 
 
 PAGE = """<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Escolha sua voz</title>
@@ -527,6 +788,7 @@ def main():
     s.add_argument("--trim", type=float)
     s.add_argument("--open", action="store_true")
     s.add_argument("--no-fav", action="store_true", help="não adicionar às favoritas")
+    s.add_argument("--key", type=int, help="número da chave (1 = primeira do key.txt) onde criar a voz")
     s.set_defaults(fn=cmd_design)
 
     s = sub.add_parser("list")
@@ -534,6 +796,7 @@ def main():
     s.add_argument("--lang")
     s.add_argument("--type")
     s.add_argument("--limit", type=int, default=50)
+    s.add_argument("--key", type=int)
     s.set_defaults(fn=cmd_list)
 
     s = sub.add_parser("delete")
@@ -552,6 +815,36 @@ def main():
 
     s = sub.add_parser("usage")
     s.set_defaults(fn=cmd_usage)
+
+    s = sub.add_parser("keys")
+    s.set_defaults(fn=cmd_keys)
+
+    s = sub.add_parser("el-say")
+    s.add_argument("text", nargs="*")
+    s.add_argument("--file")
+    s.add_argument("--voice", required=True)
+    s.add_argument("--out")
+    s.add_argument("--model")
+    s.add_argument("--speed", type=float, default=1.0, help="0.7 a 1.2")
+    s.add_argument("--stability", type=float, default=0.5)
+    s.add_argument("--yes", action="store_true", help="o usuário aprovou gastar créditos")
+    s.add_argument("--open", action="store_true")
+    s.set_defaults(fn=cmd_el_say)
+
+    s = sub.add_parser("el-voices")
+    s.add_argument("--search")
+    s.add_argument("--gender", choices=["male", "female"])
+    s.add_argument("--all", action="store_true", help="incluir vozes da biblioteca (exigem plano pago na API)")
+    s.set_defaults(fn=cmd_el_voices)
+
+    s = sub.add_parser("el-map")
+    s.add_argument("favorite")
+    s.add_argument("voice_id")
+    s.add_argument("--label", help="nome da voz no ElevenLabs, para mostrar")
+    s.set_defaults(fn=cmd_el_map)
+
+    s = sub.add_parser("el-credits")
+    s.set_defaults(fn=cmd_el_credits)
 
     s = sub.add_parser("trim")
     s.add_argument("src")

@@ -20,7 +20,7 @@ DIST = RAIZ / "dist"
 
 # Nunca empacotar: segredos e arquivos gerados no uso
 EXCLUIR = [
-    "key.txt", "*.key", ".env", ".env.*",
+    "key.txt", "*key.txt", "*.key", ".env", ".env.*",
     "usage.json", "voices.json", "voices.html", "config.json",
     "__pycache__", "*.pyc", ".DS_Store", "Thumbs.db", "node_modules",
 ]

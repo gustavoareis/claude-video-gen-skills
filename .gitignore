@@ -1,5 +1,6 @@
 # Segredos: nunca versionar chaves de API
 key.txt
+*key.txt
 *.key
 .env
 .env.*
