@@ -64,23 +64,30 @@ in `usage.json` and moves on. Own voices (`voice_…`) only work on the 3.8 mode
 `python voice.py usage` shows today's generations and what is exhausted, per key.
 
 ## Fallback: ElevenLabs (when `say` exits with code 3 / prints `COTA_ESGOTADA`)
-Every Gemini key and model is exhausted. Do not retry `say`. Use the ElevenLabs API through `voice.py`
-(key in `elevenlabs_key.txt`, one line; never print it). It saves the file locally, no browser needed.
+Every Gemini key and model is exhausted. Do not retry `say`. Use the ElevenLabs API through `voice.py`.
+It saves the file locally, no browser needed. Keys: `elevenlabs_key.txt`, one per line (optional `nome = CHAVE`),
+from the user's own accounts (the extra ones are paid accounts). Never print them; `voice.py el-credits` shows
+the balance of each account. `el-say` skips accounts without enough credits and, if an account refuses
+(no credits, rate limit, plan restriction, invalid key, voice not in that account), continues on the next one.
 1. Tell the user in one line that the Gemini quotas ran out. Run `voice.py el-say ... ` WITHOUT `--yes` first:
-   it prints the estimated credits and the balance, and generates nothing. Ask with AskUserQuestion:
+   it prints the estimated credits and the balance per account, and generates nothing. Ask with AskUserQuestion:
    **Gerar com o ElevenLabs (~N créditos, restam M)** or **Esperar a cota renovar** (meia-noite do Pacífico).
 2. Voice: if the chosen favorite already has an ElevenLabs voice linked (`el-map`), `el-say --voice "<favorita>"`
    uses it. If not, run `voice.py el-voices --gender <g>`, pick the closest voice to the favorite's description,
    say which one, and link it so next time is the same: `voice.py el-map "<favorita>" <VOICE_ID> --label "<Nome>"`.
    On the free ElevenLabs plan only premade/own voices work via the API (library voices give HTTP 402);
-   `el-voices` already hides library voices (`--all` shows them).
+   `el-voices` already hides library voices (`--all` shows them; `--key N` lists another account).
+   Premade voices have the same id in every account, so they survive an account switch; prefer them when mapping.
+   Voices created inside one ElevenLabs account only exist there.
 3. Generate the whole text in ONE call after the user said yes:
    `voice.py el-say --file <texto> --voice "<favorita ou VOICE_ID>" --out voice.wav --yes [--speed 1.1]`
    Default model `eleven_multilingual_v2` (best for pt-BR). `--speed` (0.7–1.2) exists here, unlike Gemini.
    Gemini `<tags>` are stripped automatically. If the plan has no PCM it saves an .mp3 instead (path printed).
-4. Exit code 4 / `SEM_CREDITOS`: not enough credits; tell the user and offer to wait for the Gemini quota.
+4. Exit code 4 / `SEM_CREDITOS`: no account has enough credits (or all refused); tell the user and offer to wait
+   for the Gemini quota. The output says which account was used (`conta: ...`); mention it in one line.
 If `elevenlabs_key.txt` is missing or empty, say so: the user creates a key at elevenlabs.io (Developers → API Keys,
-permission Text to Speech) and pastes it into that file opened in a text editor (never in the chat).
+permission Text to Speech; allowing "User read" lets the script see the balance) and pastes it on a new line of
+that file opened in a text editor (never in the chat). Then run `voice.py el-credits` to check every key.
 Note once to the user: the free ElevenLabs plan has no commercial license (attribution required).
 
 ## Voices

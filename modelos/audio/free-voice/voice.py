@@ -19,7 +19,8 @@ ElevenLabs fallback (paid credits, key in elevenlabs_key.txt):
   el-say      voice.py el-say --file roteiro.txt --voice NOME_OU_ID [--out f.wav] [--speed 1.1] [--yes]
   el-voices   voice.py el-voices [--search texto] [--gender male|female]
   el-map      Link a favorite to an ElevenLabs voice:  voice.py el-map "Narrador Profundo" VOICE_ID
-  el-credits  Show remaining ElevenLabs credits
+  el-credits  Show remaining ElevenLabs credits for every key in elevenlabs_key.txt (one key per line;
+              el-say moves to the next account when one runs out of credits or refuses)
 
 API keys: key.txt next to this file, ONE KEY PER LINE (optional label: `nome = CHAVE`; `#` starts a comment).
 GEMINI_API_KEY, if set, is tried first. Keys are never printed. When a key hits its limit (HTTP 429) or fails,
@@ -562,22 +563,35 @@ def cmd_trim(a):
 EXIT_NO_CREDITS = 4
 
 
-def el_key():
+def el_keys():
+    """ElevenLabs keys, one per line (optional `nome = CHAVE`, `#` comments). Never printed."""
+    keys = []
     try:
         with open(EL_KEY_FILE, encoding="utf-8-sig") as f:
-            for line in f.read().splitlines():
-                line = line.split("#", 1)[0].strip()
-                if line:
-                    return line.split("=", 1)[-1].strip()
+            lines = f.read().splitlines()
     except OSError:
-        pass
-    die(f"Sem chave do ElevenLabs. Cole em {EL_KEY_FILE}")
+        lines = []
+    for line in lines:
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        label, key = f"eleven {len(keys) + 1}", line
+        if "=" in line:
+            left, right = (x.strip() for x in line.split("=", 1))
+            if left and right:
+                label, key = left, right
+        if key not in (k["key"] for k in keys):
+            keys.append({"label": label, "key": key})
+    if not keys:
+        die(f"Sem chave do ElevenLabs. Cole em {EL_KEY_FILE}, uma por linha.")
+    return keys
 
 
-def el_request(method, path, body=None, timeout=600, raw=False):
+def el_request(method, path, body=None, timeout=600, raw=False, key=None):
+    key = key or el_keys()[0]
     data = json.dumps(body).encode("utf-8") if body is not None else None
     req = urllib.request.Request(EL_BASE + path, data=data, method=method)
-    req.add_header("xi-api-key", el_key())
+    req.add_header("xi-api-key", key["key"])
     if data is not None:
         req.add_header("Content-Type", "application/json")
     try:
@@ -605,9 +619,9 @@ def el_err(resp):
     return str(resp)[:300]
 
 
-def el_credits():
+def el_credits(key=None):
     """(remaining, limit) or None if the key cannot read the subscription (restricted key)."""
-    status, resp = el_request("GET", "/v1/user/subscription", timeout=60)
+    status, resp = el_request("GET", "/v1/user/subscription", timeout=60, key=key)
     if status != 200 or not isinstance(resp, dict):
         return None
     limit, used = resp.get("character_limit", 0), resp.get("character_count", 0)
@@ -625,6 +639,13 @@ def el_resolve_voice(name):
     return name, name
 
 
+def el_switchable(status, msg):
+    """Errors where another account may succeed: no credits, rate limit, plan restriction, bad key, unknown voice."""
+    m = msg.lower()
+    return status in (401, 402, 403, 429) or "quota" in m or "credit" in m or "voice_not_found" in m \
+        or (status in (400, 404) and "voice" in m)
+
+
 def cmd_el_say(a):
     if a.file:
         with open(a.file, encoding="utf-8-sig") as f:
@@ -638,28 +659,51 @@ def cmd_el_say(a):
     vid, vname = el_resolve_voice(a.voice)
     model = a.model or EL_MODEL
     cost = len(text) // 2 if "flash" in model or "turbo" in model else len(text)
-    cr = el_credits()
-    if cr:
-        print(f"ElevenLabs: ~{cost} créditos (restam {cr[0]} de {cr[1]})", file=sys.stderr)
-        if cost > cr[0]:
-            print("SEM_CREDITOS: o texto custa mais do que os créditos restantes.", file=sys.stderr)
-            sys.exit(EXIT_NO_CREDITS)
-    else:
-        print(f"ElevenLabs: ~{cost} créditos (saldo não disponível para esta chave)", file=sys.stderr)
+
+    # Credits per account; accounts without enough credits go to the end of the line.
+    keys, enough, total = el_keys(), [], 0
+    for k in keys:
+        cr = el_credits(k)
+        k["credits"] = cr
+        if cr:
+            total += cr[0]
+        enough.append(cr is None or cr[0] >= cost)
+    usable = [k for k, ok in zip(keys, enough) if ok]
+    lines = ", ".join(f"{k['label']}: {k['credits'][0] if k['credits'] else '?'}" for k in keys)
+    print(f"ElevenLabs: ~{cost} créditos | saldo por conta: {lines}", file=sys.stderr)
+    if not usable:
+        print("SEM_CREDITOS: nenhuma conta do ElevenLabs tem créditos suficientes para este texto.", file=sys.stderr)
+        sys.exit(EXIT_NO_CREDITS)
     if not a.yes:
         die("rode de novo com --yes depois que o usuário aprovar o gasto")
+
     out = a.out or os.path.join(os.getcwd(), dt.datetime.now().strftime("voiceover-%Y%m%d-%H%M%S.wav"))
     settings = {"stability": a.stability, "similarity_boost": 0.75, "speed": a.speed}
-    parts, fmt = [], "pcm_24000"
+    parts, fmt, used, errors, ki = [], "pcm_24000", [], [], 0
     for ch in split_text(text, 1400):
         body = {"text": ch, "model_id": model, "voice_settings": settings}
-        status, resp = el_request("POST", f"/v1/text-to-speech/{vid}?output_format={fmt}", body, raw=True)
-        if status != 200 and fmt.startswith("pcm") and "format" in el_err(resp).lower():
-            fmt = "mp3_44100_128"  # plan without PCM: fall back to mp3
-            status, resp = el_request("POST", f"/v1/text-to-speech/{vid}?output_format={fmt}", body, raw=True)
-        if status != 200:
-            die(f"ElevenLabs HTTP {status}: {el_err(resp)}")
-        parts.append(resp)
+        while True:
+            if ki >= len(usable):
+                print("SEM_CREDITOS: todas as contas do ElevenLabs falharam.", file=sys.stderr)
+                for e in errors[-6:]:
+                    print(f"  - {e}", file=sys.stderr)
+                sys.exit(EXIT_NO_CREDITS)
+            key = usable[ki]
+            status, resp = el_request("POST", f"/v1/text-to-speech/{vid}?output_format={fmt}", body, raw=True, key=key)
+            if status != 200 and fmt.startswith("pcm") and "format" in el_err(resp).lower():
+                fmt = "mp3_44100_128"  # plan without PCM: fall back to mp3
+                continue
+            if status == 200:
+                parts.append(resp)
+                used.append(key["label"])
+                break
+            msg = el_err(resp)
+            if el_switchable(status, msg):
+                print(f"  {key['label']}: HTTP {status} ({msg[:80]}), tentando a próxima conta", file=sys.stderr)
+                errors.append(f"{key['label']}: HTTP {status}: {msg[:120]}")
+                ki += 1
+                continue
+            die(f"ElevenLabs HTTP {status}: {msg}")
     if fmt.startswith("pcm"):
         wavs = [to_wav_bytes(p) for p in parts]
         if len(wavs) == 1:
@@ -674,7 +718,7 @@ def cmd_el_say(a):
             f.write(b"".join(parts))
         secs = "mp3"
     print(f"OK: {out}")
-    print(f"voz: {vname} (ElevenLabs) | modelo: {model} | {secs}")
+    print(f"voz: {vname} (ElevenLabs) | modelo: {model} | conta: {', '.join(dict.fromkeys(used))} | {secs}")
     if a.open:
         open_file(out)
 
@@ -683,7 +727,10 @@ def cmd_el_voices(a):
     q = ["page_size=100"]
     if a.search:
         q.append("search=" + urllib.request.quote(a.search))
-    status, resp = el_request("GET", "/v2/voices?" + "&".join(q), timeout=60)
+    keys = el_keys()
+    if not 1 <= a.key <= len(keys):
+        die(f"--key {a.key}: só existem {len(keys)} chave(s) do ElevenLabs")
+    status, resp = el_request("GET", "/v2/voices?" + "&".join(q), timeout=60, key=keys[a.key - 1])
     if status != 200:
         die(f"ElevenLabs HTTP {status}: {el_err(resp)}")
     for v in resp.get("voices", []):
@@ -711,12 +758,14 @@ def cmd_el_map(a):
 
 
 def cmd_el_credits(_a):
-    cr = el_credits()
-    if not cr:
-        status, resp = el_request("GET", "/v2/voices?page_size=1", timeout=60)
-        print("chave ok (sem permissão para ver o saldo)" if status == 200 else f"ERRO HTTP {status}: {el_err(resp)}")
-        return
-    print(f"ElevenLabs: restam {cr[0]} de {cr[1]} créditos neste ciclo")
+    for k in el_keys():
+        cr = el_credits(k)
+        if cr:
+            print(f"{k['label']:<16} restam {cr[0]} de {cr[1]} créditos")
+            continue
+        status, resp = el_request("GET", "/v2/voices?page_size=1", timeout=60, key=k)
+        state = "chave ok (sem permissão para ver o saldo)" if status == 200 else f"ERRO HTTP {status}: {el_err(resp)[:100]}"
+        print(f"{k['label']:<16} {state}")
 
 
 PAGE = """<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Escolha sua voz</title>
@@ -835,6 +884,7 @@ def main():
     s.add_argument("--search")
     s.add_argument("--gender", choices=["male", "female"])
     s.add_argument("--all", action="store_true", help="incluir vozes da biblioteca (exigem plano pago na API)")
+    s.add_argument("--key", type=int, default=1, help="qual conta do ElevenLabs listar (1 = primeira)")
     s.set_defaults(fn=cmd_el_voices)
 
     s = sub.add_parser("el-map")
