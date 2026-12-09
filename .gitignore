@@ -1,0 +1,17 @@
+# Segredos: nunca versionar chaves de API
+key.txt
+*.key
+.env
+.env.*
+
+# free-voice: arquivos pessoais gerados no uso (cota, vozes da sua conta Google, amostras, favoritas)
+modelos/audio/free-voice/usage.json
+modelos/audio/free-voice/voices.json
+modelos/audio/free-voice/voices.html
+modelos/audio/free-voice/config.json
+
+# Áudios de teste soltos na raiz
+/*.wav
+
+# Zips gerados por scripts/empacotar.py
+dist/
