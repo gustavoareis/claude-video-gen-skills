@@ -13,11 +13,11 @@ Ask only what you can't infer from the request. AskUserQuestion takes up to 4 qu
    - 1:1 — a feed post
    - 4:5 — an Instagram / LinkedIn feed post
 
-   Length: 20–30s for a quick social piece, 45–60s for a history or explainer. **Several formats** come from one piece: list them in `piece.json` `"formats"` and lay the scenes out with `LX` / `LY` / `UNIT` (SKILL.md → Formats). Each extra format costs a little layout work, not a new piece.
+   Length: 20–30s for a quick social piece, 45–60s for a history or explainer. **Several formats** come from one piece: list them in `piece.json` `"formats"` and lay the scenes out with `LX` / `LY` / `UNIT` (ANIMATE.md → Formats). Each extra format costs a little layout work, not a new piece.
 
 3. **Voice?**
    - Music only; the year/caption tags carry it *(recommended for a short social piece)*
-   - A narrated voice-over: you write the script, the voice comes from Voice Studio on this PC (videos-animados: `scripts/voz.py`) or their own recording, and the picture is timed to the words (SKILL.md → Voice-over) *(recommended for an explainer over ~30s)*
+   - A narrated voice-over: you write the script, the voice comes from Voice Studio on this PC (video-animado: `scripts/voz.py`) or their own recording, and the picture is timed to the words (ANIMATE.md → Voice-over) *(recommended for an explainer over ~30s)*
    - On-screen handwritten narration
 
 4. **The look?** *(skip the gallery when the request already names a style or brings references — go to new-style.md or the named style)* Build the gallery (`node tools/gallery.mjs <out.png> [<project>/styles]`), show it, then ask:
@@ -33,10 +33,10 @@ Ask only what you can't infer from the request. AskUserQuestion takes up to 4 qu
 
 6. **Music: do you have your own track?**
    - No — compose the score in code, cut to a 120 BPM grid *(recommended unless they have one)*
-   - Yes — a file (WAV / MP3 / M4A) they own or licensed. Ask for its path, the part to use (start time) and the BPM if they know it. Then SKILL.md → Music: `tools/beats.mjs` maps its beats, the cuts follow the song, and export uses the track (the score adds sound effects only). Never fetch music from a site the user didn't point to.
+   - Yes — a file (WAV / MP3 / M4A) they own or licensed. Ask for its path, the part to use (start time) and the BPM if they know it. Then ANIMATE.md → Music: `tools/beats.mjs` maps its beats, the cuts follow the song, and export uses the track (the score adds sound effects only). Never fetch music from a site the user didn't point to.
 
 7. **Is it about a product, app or site — should the video show the real thing?** *(ask only when the subject is a product)*
-   - Yes — real screenshots and the logo: ask for the URL (`tools/capture.mjs` screenshots it) and any logo / brand files. SKILL.md → Assets. *(recommended for a product reel)*
+   - Yes — real screenshots and the logo: ask for the URL (`tools/capture.mjs` screenshots it) and any logo / brand files. ANIMATE.md → Assets. *(recommended for a product reel)*
    - No — draw everything in the style (product screens drawn from imagination must not pretend to be the real UI)
 
 8. **Brand rules?** *(ask only with 7 = yes)* Colours, fonts, the one accent colour, words to avoid. Defaults: sample them from the screenshots.

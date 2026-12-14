@@ -124,7 +124,7 @@ function renderFrame(t, canvas, sub) {
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   if (STYLE.post) STYLE.post();
-  // [videos-animados] a legenda da fala (herois/legenda-fala.js) vai por cima de tudo, depois do post (nítida no pixel)
+  // [video-animado] a legenda da fala (herois/legenda-fala.js) vai por cima de tudo, depois do post (nítida no pixel)
   if (typeof legendaFala === 'function') legendaFala(sub ? t : F / FPS);
   ctx.restore();
   return s.id;

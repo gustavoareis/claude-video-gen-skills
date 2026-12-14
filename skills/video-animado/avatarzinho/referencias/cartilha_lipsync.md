@@ -17,7 +17,7 @@ Fontes: Rhubarb Lip Sync (github.com/DanielSWolf/rhubarb-lip-sync), Brian Lemay 
 - **Expressão:** o rosto não pode ficar parado. Piscar a cada 3-4 s, surpresa em alerta/pergunta, feliz no CTA, sério quando confronta. Só olhos e sobrancelhas mudam (camada por cima das bocas).
 - **Corpo:** um pulinho/inclinação curta nas palavras mais fortes (no máx. 1 a cada 1,4 s).
 - **Tempo:**
-  - Nunca mostrar a boca depois do som (o alinhamento da ElevenLabs já vem ~1 frame adiantado).
+  - Nunca mostrar a boca depois do som (a boca sai do volume do próprio áudio e das palavras do Whisper; na dúvida, adiante 1 frame, nunca atrase).
   - Cada forma fica no mínimo 2 frames na tela.
   - M/B/P: fechar e segurar ~2 frames.
   - Pausa ou fim de frase: volta ao repouso.

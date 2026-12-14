@@ -1,6 +1,6 @@
 # Modo ESTILOS DE CINEMA (biblioteca Lemo-Opuscar): short 9:16 e vídeo longo 16:9
 
-Vídeo feito inteiro em código num dos estilos da biblioteca **Lemo-Opuscar** (LemoLab, MIT): ~99 estilos de quadro branco, giz, aquarela, pixel RPG, anime anos 80, keynote, holograma, mapa de metrô, mapas e dados... Narração no Voice Studio deste PC, legendas queimadas no estilo, trilha original do estilo, render neste PC.
+Vídeo feito inteiro em código num dos estilos da biblioteca **Lemo-Opuscar** (LemoLab, MIT): 100 estilos (dez/2026; a lista atual fica em `$LIB/styles/README.md`) de quadro branco, giz, aquarela, pixel RPG, anime anos 80, keynote, holograma, mapa de metrô, mapas e dados... Narração no Voice Studio deste PC, legendas queimadas no estilo, trilha original do estilo, render neste PC.
 
 Dois formatos:
 
@@ -26,7 +26,7 @@ Você faz tudo; o usuário só escolhe o estilo, aprova o roteiro e assiste.
 ## Passo 2. Formato, estilo e assunto
 1. **Formato:** short (9:16) ou vídeo longo (16:9)? Num canal, siga o `canal.md`. Longo: pergunte a duração-alvo (padrão 6 a 10 min) e avise que cada minuto custa tempo de render (2D leve: ~1 a 2 min de render por minuto de vídeo; pintura e 3D, bem mais).
 2. **Assunto:** a pauta do canal (`pauta.md`), o tema do usuário ou um vídeo de referência (passo 5 do `SKILL.md`).
-3. **Estilo:** sugira 2 ou 3 que combinam com o assunto. Mais opções: a lista completa está em `$LIB/AGENTS.md` (seção da lista de estilos) e `$LIB/styles/README.md`; a galeria com todos rodando: https://lemomo-ai.github.io/lemo-opuscar/ . Estilos marcados com **✦** desenham com um gerador de imagem que você não tem aqui: só use se o usuário for gerar as imagens por conta própria. Estilos que precisam de material real (fotos de satélite, documentos, dados, filmagens) pedem o material antes de começar.
+3. **Estilo:** sugira 2 ou 3 que combinam com o assunto. Mais opções: a lista completa está em `$LIB/AGENTS.md` (seção da lista de estilos) e `$LIB/styles/README.md`; a galeria com todos rodando: https://lemomo-ai.github.io/lemo-opuscar/ . Estilos marcados com **✦** (hoje 3: Text Flash Cuts, Comic History Cartoon, Manga Panels) desenham com um gerador de imagem que você não tem aqui: só use se o usuário for gerar as imagens por conta própria. Estilos que precisam de material real (fotos de satélite, documentos, dados, filmagens) pedem o material antes de começar.
    Os 15 RECOMENDADOS (nome em português e, entre parênteses, o nome na biblioteca):
    1. **Quadro branco** (Whiteboard Explainer): explicar sistema, passo a passo. Ótimo para vídeo longo.
    2. **Giz no quadro-negro** (Chalkboard): aula, dica, "o erro que todo mundo comete".

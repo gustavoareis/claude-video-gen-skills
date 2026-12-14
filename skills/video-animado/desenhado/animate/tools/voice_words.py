@@ -23,7 +23,7 @@ def main():
     import subprocess, shutil
     import numpy as np
     from faster_whisper import WhisperModel
-    # [videos-animados] o áudio é lido pelo ffmpeg (a leitura do PyAV quebra em versões novas)
+    # [video-animado] o áudio é lido pelo ffmpeg (a leitura do PyAV quebra em versões novas)
     raw = subprocess.run([shutil.which('ffmpeg') or 'ffmpeg', '-v', 'error', '-i', args[0], '-ac', '1', '-ar', '16000', '-f', 'f32le', '-'],
                          capture_output=True, check=True).stdout
     m = WhisperModel(model, device='cpu', compute_type='int8')

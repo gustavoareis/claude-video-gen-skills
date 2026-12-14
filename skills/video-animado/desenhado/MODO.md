@@ -118,7 +118,7 @@ Rode o render e a revisão **esperando terminar, no primeiro plano** (nada de se
 Tudo grátis e local: voz no Voice Studio, tempos no Whisper, render no Chromium.
 
 ## O que mudou em relação ao animate original (MIT)
-- `animate/SKILL.md` virou `animate/ANIMATE.md` (para não ser carregado como outra skill); conteúdo intacto.
+- `animate/SKILL.md` virou `animate/ANIMATE.md` (para não ser carregado como outra skill), e as referências a ele nos outros guias do `animate/` foram atualizadas. Na seção *Voice-over*, a voz é sempre a do Voice Studio (a opção de conector de TTS na nuvem saiu); o resto do conteúdo está intacto.
 - `animate/tools/voice.mjs`: usa os tempos por palavra de cada fala (`<linha>.timing.json`, gerados pelo `scripts/voz.py` com o Whisper local, deslocados pelo silêncio cortado do início); compara palavras sem acento (o original apagava "ã", "ç"...); Whisper em português por padrão (`"lang"` no script.json), rodando pelo Python da skill.
 - `animate/tools/voice_words.py`: `--lang` (padrão `pt`), modelo `small` multilíngue e áudio lido pelo ffmpeg.
 - Todas as tools: procuram o Playwright também em `~/.video-skills/desenhado/node_modules` (ou `ANIMATE_NODE_MODULES`), sem instalação global.

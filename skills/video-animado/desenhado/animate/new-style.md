@@ -1,6 +1,6 @@
 # Making a new style from references
 
-Use this when the user names or shows a look that no style in [styles/](styles/README.md) covers. The output is a reusable style folder, made the same way the shipped ones were. Budget: a measure pass, the piece's 2–4 style frames matched against the references, **one** check-in (SKILL.md step 2), then save after the piece.
+Use this when the user names or shows a look that no style in [styles/](styles/README.md) covers. The output is a reusable style folder, made the same way the shipped ones were. Budget: a measure pass, the piece's 2–4 style frames matched against the references, **one** check-in (ANIMATE.md step 2), then save after the piece.
 
 **Reference media stays local.** Screenshots, downloaded videos and frame sheets go in a gitignored folder (e.g. `references/<look>/` in the user's project — add it to `.gitignore` first). That includes anything derived from them — trimmed copies, zoom crops, compare sheets: **anything with reference pixels in it goes in `references/<look>/`**. (`review.mjs` writes its reference side-by-sides to `references/_review/<piece>/` for the same reason.) Never commit them, never copy their code, and don't name the artist in what you publish unless the user asks you to credit them. A licence that allows reuse (MIT etc.) still means: credit it if you reuse code; studying the look needs no copying at all.
 
@@ -30,13 +30,13 @@ Use this when the user names or shows a look that no style in [styles/](styles/R
 
 1. Make `styles/<name>/` in the user's project:
    - `kit.js`: start from the closest shipped style's kit, or from [templates/style/kit.js](templates/style/kit.js) (a blank kit: a shape, text, a hero, captions and the full `STYLE` block) when none is close. build.mjs refuses a kit without `const STYLE`; refine the hooks in step 5. Keep `kit/core.js` underneath and don't redeclare its names (see styles/README.md → Names a kit must not reuse).
-   - The frames you match are **the piece's own style frames** (SKILL.md step 2): start the piece from `styles/crosshatch/demo/` (`piece.json` + `src/`), set `"style": "<name>"`, and draw its 2–4 most different beats. No separate demo is needed before the check-in.
+   - The frames you match are **the piece's own style frames** (ANIMATE.md step 2): start the piece from `styles/crosshatch/demo/` (`piece.json` + `src/`), set `"style": "<name>"`, and draw its 2–4 most different beats. No separate demo is needed before the check-in.
 2. The frames re-create the *kind* of image in the references — the same medium, proportions and palette — with your own subject, not a copy of theirs.
 3. Compare side by side with `compare.mjs` (`--auto-trim` drops screenshot borders, `--crop x,y,w,h` picks the region of the reference — crop at 9:16 around one figure — and `--crop-ours x,y,w,h` the matching region of our frame, so both palettes describe the same kind of area). Check, in this order: proportions on the 10% grid (subject size, margins, line weight relative to the subject), the palette numbers, the texture, the type. A landscape reference won't match 9:16 composition exactly — compare the drawing, and decide the composition from the format. Fix and repeat until the differences are deliberate. Write what still differs in STYLE.md ("not matched").
 
 ## 4. The check-in
 
-This is the piece's look check (SKILL.md step 2) — one check-in, not two. Show the compare sheets and the piece's frames together. Ask with options: **thumbs up / closer to the reference (say where) / push it further from the reference.** Don't save the style before a thumbs up.
+This is the piece's look check (ANIMATE.md step 2) — one check-in, not two. Show the compare sheets and the piece's frames together. Ask with options: **thumbs up / closer to the reference (say where) / push it further from the reference.** Don't save the style before a thumbs up.
 
 ## 5. Save it (after the piece is approved and built)
 

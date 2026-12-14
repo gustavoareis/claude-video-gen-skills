@@ -1,4 +1,4 @@
-Lemo-Opuscar (github.com/lemomo-ai/lemo-opuscar), por LemoLab. Código e estilos: MIT (abaixo). Filmes de demonstração: CC BY 4.0, não incluídos aqui. O modo 'estilos' desta skill baixa a biblioteca do repositório oficial e adapta a narração para a voz do aluno no ElevenLabs.
+Lemo-Opuscar (github.com/lemomo-ai/lemo-opuscar), por LemoLab. Código e estilos: MIT (abaixo). Filmes de demonstração: CC BY 4.0, não incluídos aqui. O modo 'estilos' desta skill baixa a biblioteca do repositório oficial e troca a narração da biblioteca (Kokoro) pela voz do canal no Voice Studio deste PC.
 
 MIT License
 

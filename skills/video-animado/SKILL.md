@@ -1,6 +1,6 @@
 ---
 name: video-animado
-description: Vídeos animados feitos em código, narrados no Voice Studio deste PC, em 4 modos - AVATARZINHO (um mascote desenhado que fala, pisca e gesticula com a voz), DESENHADO (papel recortado, caderno, nanquim, riso, pixel, isométrico, quadro de matemática), 3D (diálogo low-poly entre uma pessoa e um ajudante com holograma) e ESTILOS DE CINEMA (66 estilos da Lemo-Opuscar - quadro branco, giz, aquarela, pixel RPG, anime anos 80, keynote, holograma, mapa de metrô...). Shorts verticais 1080x1920 nos 4 modos e VÍDEO LONGO horizontal 1920x1080 (16:9, de 1 a 15 min) nos estilos de cinema e no desenhado. Use quando pedirem vídeo animado, avatarzinho/mascote que fala, vídeo desenhado, vídeo 3D, vídeo estilo quadro branco/aquarela/anime/pixel/giz, "quais estilos tem", vídeo longo animado para YouTube, explicativo 16:9, ou um vídeo a partir de um vídeo de referência.
+description: Vídeos animados feitos em código, narrados no Voice Studio deste PC, em 4 modos - AVATARZINHO (um mascote desenhado que fala, pisca e gesticula com a voz), DESENHADO (papel recortado, caderno, nanquim, riso, pixel, isométrico, quadro de matemática), 3D (diálogo low-poly entre uma pessoa e um ajudante com holograma) e ESTILOS DE CINEMA (100 estilos da Lemo-Opuscar - quadro branco, giz, aquarela, pixel RPG, anime anos 80, keynote, holograma, mapa de metrô...). Shorts verticais 1080x1920 nos 4 modos e VÍDEO LONGO horizontal 1920x1080 (16:9, de 1 a 15 min) nos estilos de cinema e no desenhado. Use quando pedirem vídeo animado, avatarzinho/mascote que fala, vídeo desenhado, vídeo 3D, vídeo estilo quadro branco/aquarela/anime/pixel/giz, "quais estilos tem", vídeo longo animado para YouTube, explicativo 16:9, ou um vídeo a partir de um vídeo de referência.
 ---
 
 # Vídeos animados (4 modos, short 9:16 e vídeo longo 16:9)
@@ -12,9 +12,9 @@ Tudo é desenhado e animado em código e renderizado neste PC: sem IA de vídeo,
 | **Avatarzinho** | um mascote desenhado (pixel art ou cartoon) que fala com a voz, pisca, muda de expressão e de pose; título palavra a palavra e cartões (número, lista, chat, janela, fluxo) | 9:16 | `avatarzinho/MODO.md` |
 | **Desenhado** | papel recortado, caderno, rabisco de nanquim, riso, pixel, isométrico, quadro de matemática; uma cena por frase, o mascote ou um boneco como herói | 9:16 (e 16:9 pelo `--formats`) | `desenhado/MODO.md` |
 | **3D** | diálogo curto entre uma pessoa em bonequinho e um ajudante que projeta um holograma, em 6 cenários low-poly | 9:16 | `3d/MODO.md` |
-| **Estilos de cinema** | 66 estilos (15 recomendados) da biblioteca Lemo-Opuscar | 9:16 **e 16:9 longo** | `estilos/MODO.md` |
+| **Estilos de cinema** | 100 estilos (15 recomendados) da biblioteca Lemo-Opuscar | 9:16 **e 16:9 longo** | `estilos/MODO.md` |
 
-**Vídeo longo (16:9):** use os **estilos de cinema**: a biblioteca foi feita para filmes de 1 a 6 minutos em 1920x1080, e aqui vai até ~15 min por capítulos. O **desenhado** também exporta 16:9 (`export.mjs --formats 16:9`), bom para explicativos curtos ou a versão horizontal de um short. Avatarzinho e 3D são só verticais.
+**Vídeo longo (16:9):** use os **estilos de cinema**: a biblioteca nasceu em 1920x1080 (o padrão dela é um filme de 30 a 60 s), e aqui vai até ~15 min, dividido em capítulos. O **desenhado** também exporta 16:9 (`export.mjs --formats 16:9`), bom para explicativos curtos ou a versão horizontal de um short. Avatarzinho e 3D são só verticais.
 
 ## Regras (valem para os 4 modos)
 
@@ -95,7 +95,7 @@ Serve para estudar o gancho, o ritmo e a estrutura e escrever um roteiro **origi
 - 1ª frase direto no assunto (sem "oi, eu sou", "hoje vou te mostrar"). Short: 20 a 45 s (55 a 120 palavras, ~2,8 palavras/s). Vídeo longo: ver `estilos/MODO.md`.
 - Escrito como **conversa**: frases inteiras ligadas, em primeira ou segunda pessoa. Frase picada de 2 ou 3 palavras com ponto ("Uma foto. E pronto.") e "?!" deixam a voz robótica, cheia de pausas.
 - "Você", direto, da dor do público, sem tom de professor. Proibido: "muda o jogo", "revolucionário", "incrível", "não é X, é Y", travessão.
-- **Grafia falada** só no texto da voz: palavra estrangeira como se lê ("Clód", "Chat gepetê", "Éleven"); sigla nunca letra por letra separada ("Chat Gê Pê Tê" sai picado). Na tela vai a grafia real (cada modo tem o campo: `fonetica`, `fala`, `falado` ou `legenda`).
+- **Grafia falada** só no texto da voz: palavra estrangeira como se lê ("Clód", "Chat gepetê", "Gúgol"); sigla nunca letra por letra separada ("Chat Gê Pê Tê" sai picado). Na tela vai a grafia real (cada modo tem o campo: `fonetica`, `fala`, `falado` ou `legenda`).
 - Números, datas e símbolos por extenso no texto falado ("trinta por cento"). Sem `#`, `*`, `[tags]` ou emojis no texto falado.
 - Palavra de destaque (a do CTA) em **minúsculas** no texto falado: maiúscula sem acento é lida errado ("MISSAO" saiu "missal"). Maiúsculas só na tela.
 - CTA de 1 frase no fim, o do canal (`canal.md`): inscrever, ver a parte 2, o próximo vídeo da série. Nada de "comenta PALAVRA que eu te mando" (é captação de Instagram, não serve para canal dark).

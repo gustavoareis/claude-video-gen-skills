@@ -3,8 +3,8 @@
 //   usage: node tools/voice.mjs pieces/<name> [--scratch] [--model small.en] [--rate 0]
 // reads  <piece>/voice/script.json:
 //   { "lead": 0.8, "tail": 1.5, "lines": [ { "id": "open", "text": "As it is spoken.", "file": "open.mp3", "after": 0.4 }, ... ] }
-//   file   the line's audio, relative to <piece>/voice/: a text-to-speech take (e.g. the ElevenLabs MCP's download link,
-//          saved there), or the user's own recording. One file per line, so pauses and re-takes stay per line.
+//   file   the line's audio, relative to <piece>/voice/: a Voice Studio take (written by ../scripts/voz.py),
+//          or the user's own recording. One file per line, so pauses and re-takes stay per line.
 //   after  the pause after the line (s); lead = silence before the first line, tail = after the last
 // writes <piece>/voice/voice.wav (48 kHz mono, the lines with their pauses) and <piece>/voice.json:
 //   { duration, lines: [ { id, text, t0, t1, words: [ { w, t0, t1 } ] } ] }; tools/build.mjs injects it as VOICE.

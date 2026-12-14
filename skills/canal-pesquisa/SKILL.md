@@ -33,9 +33,12 @@ Se `canal.md` não existe, crie a partir do que o usuário disser (pergunte só 
 # <Nome do canal>
 - Nicho: <tema central em uma frase>
 - Público: <quem assiste, idade aproximada>
-- Formato: video-cartoon | video-low-poly | video-low-poly (pode ser mais de um)
+- Formato: video-cartoon | video-low-poly | video-animado/<modo> (desenhado, estilos, 3d, avatarzinho); pode ser mais de um
+- Persona: <só no video-low-poly: mago, outra de personas/ ou nenhuma>
+- Voz (Voice Studio): <id; a skill voz preenche na primeira narração>
+- Estilo da voz: <opcional, ex.: narrador firme e caloroso, ritmo animado>
 - Tom: <ex.: curioso e engraçado, sério e misterioso>
-- Plataformas: YouTube Shorts, TikTok
+- Plataformas: YouTube Shorts (e vídeo longo 16:9, se fizer), TikTok
 - Frequência: <ex.: 1 por dia>
 - Horários: YouTube <hh:mm>, TikTok <hh:mm> (America/Sao_Paulo)
 - Conteúdo para crianças (YouTube): <sim/não — decisão do usuário, nunca presuma>

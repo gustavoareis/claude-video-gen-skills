@@ -32,7 +32,7 @@ Salve o texto falado em `narracao.txt` (na pasta do projeto, ou em `work/narraca
 - Números, datas, siglas e símbolos por extenso ("dois mil e vinte e seis", não "2026"; "por cento", não "%").
 - Sem tags como `<laugh>` ou `[pausa]`: o Voice Studio pode lê-las em voz alta. A pontuação cria as pausas (vírgula = curta, ponto = média, parágrafo = longa).
 - Não mude palavras de um roteiro já aprovado: as skills de vídeo alinham o roteiro à voz.
-- **Grafia falada** (regra que veio de narrações reprovadas): palavra estrangeira escrita como se lê ("Clód" para Claude, "Chat gepetê", "Éleven Labs"); sigla nunca letra por letra separada ("Chat Gê Pê Tê" sai picado, com pausas). A grafia real fica só na tela: as skills de vídeo têm um campo para isso (`fonetica`, `fala`, `falado`, `legenda`).
+- **Grafia falada** (regra que veio de narrações reprovadas): palavra estrangeira escrita como se lê ("Clód" para Claude, "Chat gepetê", "Gúgol"); sigla nunca letra por letra separada ("Chat Gê Pê Tê" sai picado, com pausas). A grafia real fica só na tela: as skills de vídeo têm um campo para isso (`fonetica`, `fala`, `falado`, `legenda`).
 - **Escreva como conversa:** frases inteiras ligadas. Frase picada de 2 ou 3 palavras com ponto ("Uma foto. E pronto.") e "?!" viram locutor robótico com pausas.
 - **Palavra de destaque em minúsculas** no texto falado (a do CTA, por exemplo): maiúscula sem acento é lida errado ("MISSAO" saiu "missal"); maiúsculas só na tela.
 

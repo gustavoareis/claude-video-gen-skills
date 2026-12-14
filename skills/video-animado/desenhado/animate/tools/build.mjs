@@ -165,14 +165,14 @@ if (assetFiles.length) {
   for (const n of assetFiles) { const b = fs.readFileSync(path.join(ASSET_DIR, n)); assetBytes += b.length; src[n] = `data:${MIME[n.split('.').pop().toLowerCase()]};base64,` + b.toString('base64'); }
   inject.push(`// ---- assets/ (embedded by tools/build.mjs): ${assetFiles.join(', ')}\nconst ASSETS = {};\nwindow.ASSETS_READY = Promise.all(Object.entries(${JSON.stringify(src)}).map(([k, u]) => { const i = new Image(); i.src = u; ASSETS[k] = i; return i.decode(); }));`);
 }
-// [videos-animados] formato principal (1º de piece.json "formats") e a config da legenda da fala
+// [video-animado] formato principal (1º de piece.json "formats") e a config da legenda da fala
 if (Array.isArray(meta.formats) && meta.formats.length) inject.push(`const FORMATO_PADRAO = ${JSON.stringify(meta.formats[0])};`);
 if (meta.legenda) inject.push(`const LEGENDA_CFG = ${JSON.stringify(meta.legenda)};`);
 if (inject.length) {
   const at = out.indexOf('"use strict";') >= 0 ? out.indexOf('"use strict";') + '"use strict";'.length : out.indexOf('<script>') + '<script>'.length;
   out = out.slice(0, at) + '\n' + inject.join('\n') + out.slice(at);
 }
-// [videos-animados] legenda da fala (sempre ligada quando há voz): herois/legenda-fala.js no fim do script
+// [video-animado] legenda da fala (sempre ligada quando há voz): herois/legenda-fala.js no fim do script
 if (fs.existsSync(voiceFile)) {
   const helper = path.join(SKILL, '..', 'herois', 'legenda-fala.js');
   if (fs.existsSync(helper)) { const end = out.lastIndexOf('</script>'); out = out.slice(0, end) + '\n' + fs.readFileSync(helper, 'utf8') + '\n' + out.slice(end); }
