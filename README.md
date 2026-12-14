@@ -14,15 +14,15 @@ Skills para o Claude que transformam uma ideia em vídeo curto vertical (1080x19
 
 Requisitos: Node 18+ (o cartoon-short pede 20+), ffmpeg e ffprobe no PATH e acesso ao npm na primeira execução. O setup de cada kit instala o Playwright e o Chromium se faltarem.
 
-**Narração:** na hora da narração, as três perguntam se você vai gravar/enviar o áudio ou se ele deve ser **gerado com a free-voice**. Nesse caso o Claude pergunta qual das suas vozes usar, gera o `voice.wav` a partir do roteiro e segue direto para a montagem. Isso funciona no Claude Code, com a free-voice instalada em `~/.claude/skills/`.
+**Narração:** na hora da narração, as três perguntam se você vai gravar/enviar o áudio ou se ele deve ser **gerado no Voice Studio** (via free-voice). Nesse caso o Claude prepara o texto falado, você gera o áudio no Voice Studio e manda de volta, e ele deixa o `voice.wav` pronto e segue direto para a montagem.
 
 ### Áudio (`modelos/audio/`)
 
 | Skill | O que faz |
 |---|---|
-| [free-voice](modelos/audio/free-voice/SKILL.md) | Narração grátis com o TTS do Google Gemini: dezenas de vozes, criação de vozes sob medida a partir de uma descrição e troca automática entre 4 modelos quando a cota diária grátis de um acaba. |
+| [free-voice](modelos/audio/free-voice/SKILL.md) | Narração com o [Voice Studio](https://voicestudio.sh/pt-BR/), app de voz gratuito que roda localmente (aqui, em outro PC): o Claude prepara o texto e o passo a passo, você gera o áudio lá e ele confere e converte o arquivo para `voice.wav`. Sem APIs nem chaves. |
 
-Requisitos: Python 3 e uma chave grátis do [Google AI Studio](https://aistudio.google.com/apikey). No plano gratuito, o Google pode usar o texto enviado para melhorar os produtos dele, então não mande nada privado.
+Requisitos: o Voice Studio instalado no PC onde você gera a voz e ffmpeg/ffprobe no PATH (para converter ou juntar o áudio recebido).
 
 ## Instalação
 
@@ -38,15 +38,15 @@ Copy-Item -Recurse modelos\video\cartoon-short $HOME\.claude\skills\
 python scripts/empacotar.py
 ```
 
-Os zips vão para `dist/`, um por skill. Para gerar só alguns, passe os nomes: `python scripts/empacotar.py cartoon-short free-voice`. A free-voice precisa chamar a API do Google a partir da sua máquina, então use-a pelo Claude Code.
+Os zips vão para `dist/`, um por skill. Para gerar só alguns, passe os nomes: `python scripts/empacotar.py cartoon-short free-voice`.
 
 ## Estrutura
 
 ```
 modelos/
-  audio/free-voice/          voice.py + SKILL.md
+  audio/free-voice/          SKILL.md
   video/<skill>/             SKILL.md + kit/ (engine, tools e exemplo pronto)
 scripts/empacotar.py         gera dist/<skill>.zip
 ```
 
-Cada pasta com um `SKILL.md` é uma skill. Os arquivos pessoais da free-voice (chave, cota, vozes, favoritas) ficam fora do git e dos zips.
+Cada pasta com um `SKILL.md` é uma skill. Chaves e arquivos de segredo ficam fora do git e dos zips.

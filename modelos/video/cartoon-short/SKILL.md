@@ -1,6 +1,6 @@
 ---
 name: cartoon-short
-description: Faz shorts verticais de cartoon animado em pt-BR. Oferece 10 ideias, escreve o roteiro e transforma a narração (gravada pelo usuário ou gerada com a skill free-voice) num MP4 final com música e SFX a metade do volume da voz. Use para qualquer pedido de short de cartoon, história animada ou "história real curiosa" narrada.
+description: Faz shorts verticais de cartoon animado em pt-BR. Oferece 10 ideias, escreve o roteiro e transforma a narração (gravada pelo usuário ou gerada pelo usuário no Voice Studio via skill free-voice) num MP4 final com música e SFX a metade do volume da voz. Use para qualquer pedido de short de cartoon, história animada ou "história real curiosa" narrada.
 ---
 
 # Short de cartoon: ideia → roteiro → narração → MP4 final
@@ -24,7 +24,7 @@ Se já veio um áudio anexado, pule para a Etapa 4. Se veio o roteiro também, u
 
 - **Narração pronta:** peça o upload, mais o texto do roteiro se tiver (o roteiro deixa o timing exato). Vá para a Etapa 4 quando chegar.
 - **Tenho roteiro, falta a narração:** ajuste o roteiro pela Etapa 3 se precisar, devolva com dicas de gravação, peça o upload e vá para a Etapa 4.
-- **Tenho roteiro, gera a narração pra mim:** ajuste o roteiro pela Etapa 3 se precisar e siga a seção *Narração com a free-voice*.
+- **Tenho roteiro, quero gerar a narração no Voice Studio:** ajuste o roteiro pela Etapa 3 se precisar e siga a seção *Narração com a free-voice*.
 - **Preciso de ideias e roteiro:** vá para a Etapa 2.
 
 Pergunte também a duração se não foi dita. Padrão: 20-30 s; 45-60 s é permitido.
@@ -64,23 +64,20 @@ Depois responda com:
 
 - O roteiro num bloco copiável, com contagem de palavras e duração estimada.
 - Um parágrafo com o plano visual (os planos que você vai animar).
-- Dicas de gravação: uma voz de narrador firme e calorosa; ElevenLabs funciona bem (voz de narrador grave em pt-BR, modelo multilíngue, speed ~1,05-1,1, stability ~45-55 %). Mp3 ou wav. Deixe pausas naturais no fim das frases. Exporte sem música.
-- Feche perguntando com AskUserQuestion "Como vai ser a narração?": **Gerar com a free-voice** (siga a seção *Narração com a free-voice*) ou **Eu gravo/envio** ("Manda a narração quando estiver pronta que eu faço o vídeo completo."). Se o usuário já escolheu na Etapa 1, não pergunte de novo.
+- Dicas de gravação: uma voz de narrador firme e calorosa (no Voice Studio: voz de narrador grave em pt-BR, velocidade ~1,05-1,1). Mp3 ou wav. Deixe pausas naturais no fim das frases. Exporte sem música.
+- Feche perguntando com AskUserQuestion "Como vai ser a narração?": **Gerar no Voice Studio** (siga a seção *Narração com a free-voice*) ou **Eu gravo/envio** ("Manda a narração quando estiver pronta que eu faço o vídeo completo."). Se o usuário já escolheu na Etapa 1, não pergunte de novo.
 
 Guarde o texto final do roteiro. Ele dirige o timing na Etapa 4, então não precisa de reconhecimento de fala. Se a gravação mudou o texto, peça a versão final.
 
-## Narração com a free-voice (quando o usuário escolhe gerar)
+## Narração com a free-voice (Voice Studio, quando o usuário escolhe gerar)
 
-Usa a skill de áudio `free-voice` (TTS grátis do Google Gemini, em Python) para criar o `voice.wav` sem o usuário gravar nada.
+A narração é gerada pelo próprio usuário no **Voice Studio**, que roda em outro PC dele. Siga a skill de áudio `free-voice` (`~/.claude/skills/free-voice/SKILL.md`). Nunca gere voz de outro jeito (nada de API de TTS ou script de síntese).
 
-1. **Confira que ela está instalada:** `~/.claude/skills/free-voice/voice.py` existe e o `key.txt` ao lado não está vazio (nunca mostre o conteúdo). Se faltar, diga isso em uma linha e ofereça duas saídas: instalar seguindo o `SKILL.md` da free-voice ou gravar a narração. Nunca invente outra forma de TTS.
-2. **Pergunte a voz.** Não existe voz padrão. Rode `python ~/.claude/skills/free-voice/voice.py voices` e faça uma AskUserQuestion com as favoritas como opções (o usuário pode citar outra voz ou pedir uma nova). Lembre que dá para ouvir as amostras em `~/.claude/skills/free-voice/voices.html`. Se o usuário já disse a voz, não pergunte.
-3. **Prepare o projeto:** rode antes o `setup.mjs` da Etapa 4 (ele cria a pasta do projeto com `work/`) e salve o roteiro final como `work/script.txt`, como a 4.1 pede. Depois **monte o texto falado** em `work/narracao.txt`: o roteiro final exatamente como está em `work/script.txt`, sem as linhas com `#` e sem os `*asteriscos*` de destaque. Não acrescente nem tire palavras, porque o timing alinha o roteiro à voz. Números por extenso. Não use tags como `<laugh>` ou `<sigh>`: viram som sem texto e atrapalham o alinhamento. A pontuação já cria as pausas.
-4. **Gere tudo em UMA chamada**, dentro da pasta do projeto (nunca uma por frase, a cota grátis é por requisição):
-   `python ~/.claude/skills/free-voice/voice.py say --file work/narracao.txt --voice "<voz>" --style "narrador firme e caloroso, ritmo de contador de histórias, levemente animado" --out voice.wav`
-5. **Se o comando sair com código 3** (`COTA_ESGOTADA`: todas as chaves e modelos do Gemini esgotados), não tente de novo: siga a seção *Fallback: ElevenLabs* do `SKILL.md` da free-voice. Ela gera pela API do ElevenLabs (com a aprovação do gasto de créditos) direto no `voice.wav` do projeto (ou `voice.mp3`, se o plano não tiver PCM), e o resto segue igual.
-6. **Confira a duração** que o comando imprime contra a estimativa do roteiro. A API não tem controle de velocidade: se saiu mais de 20 % mais longa, avise e ofereça enxugar o roteiro ou testar outra voz/estilo (cada nova geração gasta cota). Diga em uma linha a voz e o modelo usados.
-7. Mande o `voice.wav` para o usuário ouvir e siga direto para a Etapa 4 usando `voice.wav` em todos os comandos (timing, mix). Se o usuário pedir para trocar a voz depois, gere de novo e refaça a partir da 4.1.
+1. **Prepare o projeto:** rode antes o `setup.mjs` da Etapa 4 (ele cria a pasta do projeto com `work/`) e salve o roteiro final como `work/script.txt`, como a 4.1 pede. Depois **monte o texto falado** em `work/narracao.txt`: o roteiro final exatamente como está em `work/script.txt`, sem as linhas com `#` e sem os `*asteriscos*` de destaque. Não acrescente nem tire palavras, porque o timing alinha o roteiro à voz. Números por extenso. Sem tags como `<laugh>` ou `[pausa]`. A pontuação já cria as pausas.
+2. **Passe o texto ao usuário** como manda a free-voice: o texto no chat num bloco de código pronto para copiar, o passo a passo curto do Voice Studio e esta sugestão de estilo: "narrador firme e caloroso, ritmo de contador de histórias, levemente animado". A voz é escolhida por ele no Voice Studio, não pergunte nem liste vozes. Peça para exportar em WAV e mandar de volta. **Pare e espere o áudio.**
+3. **Quando o áudio chegar**, deixe-o como `voice.wav` na pasta do projeto (converta com ffmpeg se não for WAV, junte as partes em ordem se vierem várias), sem alterar a voz.
+4. **Confira a duração** com ffprobe contra a estimativa do roteiro. Se ficou mais de 20 % mais longa, avise e sugira ajustar a velocidade/estilo no Voice Studio ou enxugar o roteiro.
+5. Siga direto para a Etapa 4 usando `voice.wav` em todos os comandos (timing, mix). Se o usuário trocar a voz depois, ele gera de novo no Voice Studio e você refaz a partir da 4.1.
 
 ## Etapa 4: Montar o vídeo (depois do upload ou da narração gerada)
 
