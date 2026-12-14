@@ -1,0 +1,11 @@
+{
+ "lead": 0.5,
+ "tail": 1.3,
+ "lang": "pt",
+ "lines": [
+  { "id": "l1", "text": "Gancho: a frase que para o dedo.", "after": 0.45 },
+  { "id": "l2", "text": "Segunda frase.", "after": 0.45 },
+  { "id": "l3", "text": "Terceira frase.", "after": 0.5 },
+  { "id": "l4", "text": "Se inscreve que amanhã tem mais.", "after": 0.3 }
+ ]
+}

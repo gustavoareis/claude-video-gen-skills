@@ -12,5 +12,5 @@ client_secret*.json
 # Áudios de teste soltos na raiz
 /*.wav
 
-# Zips gerados por scripts/empacotar.py
-dist/
+# Cache do Python
+__pycache__/

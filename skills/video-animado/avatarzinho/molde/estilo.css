@@ -1,0 +1,79 @@
+@font-face{font-family:Brico;src:url(fonts/bricolagegrotesque-800.ttf);font-weight:800}
+@font-face{font-family:DM;src:url(fonts/dmsans-500.ttf);font-weight:500}
+@font-face{font-family:DM;src:url(fonts/dmsans-700.ttf);font-weight:700}
+@font-face{font-family:Mono;src:url(fonts/geistmono-600.ttf);font-weight:600}
+@font-face{font-family:Ser;src:url(fonts/instrumentserif-italic.ttf);font-style:italic}
+:root{--fundo:#f3eddf;--destaque:#e8402a;--destaque-no-vermelho:#ffe2a6;--destaque-leg:#ffd84a}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1080px;height:1920px;overflow:hidden;background:var(--fundo)}
+#root{position:relative;width:1080px;height:1920px;font-family:DM,sans-serif;color:#111;overflow:hidden}
+#bg{position:absolute;inset:0;z-index:0;background:var(--fundo)}
+#red{position:absolute;inset:0;background:var(--destaque);z-index:1;clip-path:circle(0px at 540px 1500px)}
+/* header  // 01 — tema   ROTULO 000 */
+.hdr{position:absolute;top:200px;left:70px;right:70px;display:flex;justify-content:space-between;align-items:center;font-family:Mono;font-weight:600;font-size:30px;color:#777;z-index:5}
+#mulw{transform-origin:100% 50%;white-space:nowrap}
+#mul{color:var(--destaque)}
+/* cena: título + cartão */
+.scene{position:absolute;left:0;top:0;width:1080px;height:1920px;z-index:3}
+.ttl{position:absolute;top:262px;left:70px;right:70px;font-family:DM;font-weight:700;font-size:86px;line-height:1.08;letter-spacing:-0.03em;color:#111}
+.ttl span{display:inline-block;margin-right:22px}
+.ttl .s{font-family:Ser;font-style:italic;font-weight:400;color:var(--destaque);letter-spacing:-0.01em;font-size:1.08em}
+.card{position:absolute;left:0;right:0;top:500px;display:flex;flex-direction:column;align-items:center;gap:22px}
+/* janela (app/terminal) */
+.win{width:880px;background:#fff;border-radius:26px;box-shadow:0 22px 60px rgba(0,0,0,.16);overflow:hidden;border:2px solid rgba(0,0,0,.08)}
+.win .bar{height:58px;background:#f1f1f1;display:flex;align-items:center;gap:12px;padding:0 24px;border-bottom:2px solid #e3e3e3}
+.win .d{width:18px;height:18px;border-radius:50%}
+.d.r{background:#ff5f57}.d.y{background:#febc2e}.d.g{background:#28c840}
+.wt{margin-left:14px;font-family:DM;font-weight:700;font-size:28px;color:#444}
+.wb{padding:28px 34px;display:flex;flex-direction:column;gap:16px}
+.win.dark{background:#1e1f24;border-color:#333}
+.win.dark .bar{background:#2a2b31;border-color:#3a3b42}.win.dark .wt{color:#ddd}
+.prompt{font-family:Mono;font-weight:600;font-size:36px;color:#222;line-height:1.3}
+.win.dark .prompt{color:#eee}
+.wl{font-family:DM;font-weight:700;font-size:36px;color:#239b56}
+.win.dark .wl{color:#4ade80}
+.typed i{font-style:normal;opacity:0}
+/* número grande */
+.numc{width:880px;background:#fff;border-radius:26px;box-shadow:0 22px 60px rgba(0,0,0,.16);padding:34px 40px 38px;display:flex;flex-direction:column;align-items:center;gap:22px}
+.marca{font-family:DM;font-weight:700;font-size:44px;color:#5e5e5e;align-self:flex-start}
+.big{font-family:Brico;font-weight:800;font-size:170px;letter-spacing:-0.04em;color:var(--destaque);white-space:nowrap;line-height:1}
+.tag{font-family:DM;font-weight:500;font-size:36px;line-height:1.3;text-align:center;background:#f6f1e6;color:#222;padding:16px 30px;border-radius:22px}
+.tag b{font-weight:700;color:#c42a17}
+/* lista com checks */
+.tl{display:flex;flex-direction:column;gap:14px}
+.tr{font-family:DM;font-weight:700;font-size:42px;color:#222;padding:14px 18px;border-radius:14px;background:#f4f4f4;display:flex;align-items:center}
+.ck{display:inline-block;width:46px;height:46px;line-height:46px;text-align:center;border-radius:50%;background:var(--destaque);color:#fff;font-size:28px;margin-right:18px;flex:none}
+/* chip */
+.chip{font-family:Mono;font-weight:600;font-size:30px;background:#111;color:#fff;padding:14px 26px;border-radius:40px;max-width:940px;text-align:center}
+/* chat estilo WhatsApp */
+.wa{width:880px;background:#efe7dd;border-radius:26px;overflow:hidden;box-shadow:0 22px 60px rgba(0,0,0,.16)}
+.wah{background:#075e54;color:#fff;display:flex;align-items:center;gap:20px;padding:18px 28px;font-family:DM}
+.wah b{font-weight:700;font-size:36px;display:block}.wah small{font-size:26px;opacity:.8}
+.wav{width:64px;height:64px;border-radius:50%;background:#f5b041;color:#111;font-family:DM;font-weight:700;font-size:32px;display:flex;align-items:center;justify-content:center}
+.wab{padding:22px 26px;display:flex;flex-direction:column;gap:14px}
+.bub{font-family:DM;font-weight:500;font-size:34px;line-height:1.25;padding:14px 22px;border-radius:18px;max-width:640px;color:#111}
+.bub.in{background:#fff;align-self:flex-start}
+.bub.out{background:#d9fdd3;align-self:flex-end}
+/* inscrever (CTA do canal) */
+.ybox{width:880px;background:#fff;border-radius:26px;padding:30px 34px;box-shadow:0 22px 60px rgba(0,0,0,.16)}
+.yrow{display:flex;align-items:center;gap:22px}
+.av{width:84px;height:84px;border-radius:50%;background:var(--destaque);color:#fff;font-family:DM;font-weight:700;display:flex;align-items:center;justify-content:center;font-size:34px;flex:none}
+.ynome{flex:1;font-family:DM;color:#111;min-width:0}
+.ynome b{display:block;font-weight:700;font-size:40px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ynome small{display:block;font-weight:500;font-size:28px;color:#777}
+.ybtn{position:relative;font-family:DM;font-weight:700;font-size:34px;border-radius:40px;padding:18px 34px;background:#111;color:#fff;white-space:nowrap}
+.ybtn .y2{display:none}
+/* imagem */
+.imgc{width:880px;max-height:470px;border-radius:26px;overflow:hidden;box-shadow:0 22px 60px rgba(0,0,0,.16);background:#fff;display:flex;align-items:center;justify-content:center}
+.imgc img{max-width:880px;max-height:470px;display:block}
+/* boneco */
+#av{position:absolute;z-index:2;left:40px;top:1010px;width:1000px;height:1000px;transform-origin:50% 100%}
+#avs,#breath,#nod{position:absolute;inset:0;transform-origin:50% 100%}
+.pose{position:absolute;inset:0}
+.pose img{position:absolute;left:0;top:0;width:1000px;height:1000px}
+.pixel .pose img{image-rendering:pixelated}
+
+/* legenda da narração (sempre ligada): faixa sobre o corpo do boneco, acima da interface do Shorts/Reels */
+#legw{position:absolute;left:60px;right:60px;z-index:6;display:flex;justify-content:center}
+.leg{position:absolute;opacity:0;max-width:960px;text-align:center;font-family:DM;font-weight:700;font-size:58px;line-height:1.15;color:#fff;background:rgba(17,17,17,.82);padding:14px 28px;border-radius:22px}
+.leg span{display:inline}

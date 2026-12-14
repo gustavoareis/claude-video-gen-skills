@@ -1,0 +1,7 @@
+Todas as fontes desta pasta são livres (SIL Open Font License 1.1), podem ser usadas em vídeo comercial:
+- Bricolage Grotesque (Mathieu Triay) — https://fonts.google.com/specimen/Bricolage+Grotesque
+- DM Sans (Colophon Foundry) — https://fonts.google.com/specimen/DM+Sans
+- Geist Mono (Vercel) — https://github.com/vercel/geist-font
+- Instrument Serif (Instrument) — https://fonts.google.com/specimen/Instrument+Serif
+Texto da licença OFL em OFL.txt.
+GSAP (molde/gsap.min.js): licença padrão da GreenSock, gratuita inclusive para uso comercial (https://gsap.com/standard-license).

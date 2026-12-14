@@ -1,0 +1,17 @@
+{
+  "nome": "SEU CANAL",
+  "fundo": "#0B0B0C",
+  "texto": "#F2F0EC",
+  "destaque": "#E8743B",
+  "cinza": "#8A8B8E",
+  "palavra": "AMANHÃ",
+  "cta": "Se inscreve: {PALAVRA} tem vídeo novo.",
+  "nota": "",
+  "cta_tiktok": "Me segue pra ver a parte 2.",
+  "nota_tiktok": "",
+  "ajudante": {
+    "nome": "Faísca",
+    "cor": "#D97757",
+    "voz": "<id da voz do ajudante no Voice Studio>"
+  }
+}

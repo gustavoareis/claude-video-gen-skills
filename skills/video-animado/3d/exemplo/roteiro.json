@@ -1,0 +1,14 @@
+{
+  "titulo": "Agenda que se confirma sozinha",
+  "cenario": "escritorio",
+  "vozes": { "velocidade": 1.05 },
+  "falas": [
+    { "quem": "pessoa", "texto": "Eu passo duas horas por dia confirmando horário no WhatsApp.", "emocao": "cansado" },
+    { "quem": "ajudante", "texto": "Deixa comigo. Já confirmei os três de amanhã.",
+      "holograma": { "tipo": "lista", "titulo": "Agenda de amanhã", "itens": [["Marta", "9h"], ["João", "10h30"], ["Ana", "14h"]], "status": ["Pendente", "Confirmado"], "fim": "Pronto." } },
+    { "quem": "pessoa", "texto": "Sério? Em dez segundos?", "emocao": "surpreso" },
+    { "quem": "ajudante", "texto": "E ainda respondi quem perguntou o preço.",
+      "holograma": { "tipo": "mensagem", "titulo": "WhatsApp", "de": "Cliente", "texto": "Quanto custa a consulta?", "resposta": "Oi! A consulta é R$ 180. Quer agendar?" } },
+    { "quem": "pessoa", "texto": "Então eu ganhei minhas duas horas de volta.", "emocao": "feliz" }
+  ]
+}
