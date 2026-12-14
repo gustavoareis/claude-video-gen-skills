@@ -4,6 +4,10 @@ key.txt
 *.key
 .env
 .env.*
+# OAuth do Google (cliente e tokens dos canais)
+client_secret*.json
+.youtube/
+*token*.json
 
 # Áudios de teste soltos na raiz
 /*.wav

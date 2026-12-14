@@ -228,7 +228,7 @@ async function meus() {
   const fh = path.join(canalDir, 'historico.json');
   if (!fs.existsSync(fh)) throw new Error(`Sem ${fh}. Rode "lote.mjs historico ${canalDir}" (skill producao-em-serie) primeiro.`);
   const h = JSON.parse(fs.readFileSync(fh, 'utf8'));
-  const postados = h.videos.filter((e) => e.postado?.youtubeId);
+  const postados = h.videos.filter((e) => e.postado?.youtubeId && !e.postado.privado && !(e.postado.publicaEm && Date.parse(e.postado.publicaEm) > Date.now()));
   if (!postados.length) throw new Error('Nenhum vídeo com link do YouTube no histórico. Marque com "lote.mjs postado <serie.json> <id> --yt <url>".');
   const dados = await detalhes(postados.map((e) => e.postado.youtubeId));
   const porId = Object.fromEntries(dados.map((d) => [d.id, d]));

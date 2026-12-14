@@ -1,6 +1,6 @@
 ---
 name: cartoon-short
-description: Faz shorts verticais de cartoon animado em pt-BR. Oferece 10 ideias, escreve o roteiro e transforma a narração (gravada pelo usuário ou gerada pelo usuário no Voice Studio via skill free-voice) num MP4 final com música e SFX a metade do volume da voz. Use para qualquer pedido de short de cartoon, história animada ou "história real curiosa" narrada.
+description: Faz shorts verticais de cartoon animado em pt-BR. Oferece 10 ideias, escreve o roteiro e transforma a narração (gravada pelo usuário ou gerada pelo Claude no Voice Studio deste PC via skill free-voice) num MP4 final com música e SFX a metade do volume da voz. Use para qualquer pedido de short de cartoon, história animada ou "história real curiosa" narrada.
 ---
 
 # Short de cartoon: ideia → roteiro → narração → MP4 final
@@ -73,13 +73,13 @@ Guarde o texto final do roteiro. Ele dirige o timing na Etapa 4, então não pre
 
 ## Narração com a free-voice (Voice Studio, quando o usuário escolhe gerar)
 
-A narração é gerada pelo próprio usuário no **Voice Studio**, que roda em outro PC dele. Siga a skill de áudio `free-voice` (`~/.claude/skills/free-voice/SKILL.md`). Nunca gere voz de outro jeito (nada de API de TTS ou script de síntese).
+A narração é gerada por você no **Voice Studio** deste PC, pela API local dele (`free-voice/tools/voz.mjs`), sem o usuário precisar fazer nada. Siga a skill de áudio `free-voice` (`~/.claude/skills/free-voice/SKILL.md`). Nunca gere voz de outro jeito (nada de API de TTS na nuvem ou outro script de síntese).
 
 1. **Prepare o projeto:** rode antes o `setup.mjs` da Etapa 4 (ele cria a pasta do projeto com `work/`) e salve o roteiro final como `work/script.txt`, como a 4.1 pede. Depois **monte o texto falado** em `work/narracao.txt`: o roteiro final exatamente como está em `work/script.txt`, sem as linhas com `#` e sem os `*asteriscos*` de destaque. Não acrescente nem tire palavras, porque o timing alinha o roteiro à voz. Números por extenso. Sem tags como `<laugh>` ou `[pausa]`. A pontuação já cria as pausas.
-2. **Passe o texto ao usuário** como manda a free-voice: o texto no chat num bloco de código pronto para copiar, o passo a passo curto do Voice Studio e esta sugestão de estilo: "narrador firme e caloroso, ritmo de contador de histórias, levemente animado". A voz é escolhida por ele no Voice Studio, não pergunte nem liste vozes. Peça para exportar em WAV e mandar de volta. **Pare e espere o áudio.**
-3. **Quando o áudio chegar**, deixe-o como `voice.wav` na pasta do projeto (converta com ffmpeg se não for WAV, junte as partes em ordem se vierem várias), sem alterar a voz.
-4. **Confira a duração** com ffprobe contra a estimativa do roteiro. Se ficou mais de 20 % mais longa, avise e sugira ajustar a velocidade/estilo no Voice Studio ou enxugar o roteiro.
-5. Siga direto para a Etapa 4 usando `voice.wav` em todos os comandos (timing, mix). Se o usuário trocar a voz depois, ele gera de novo no Voice Studio e você refaz a partir da 4.1.
+2. **Gere a voz** como manda a free-voice: `voz.mjs gerar work/narracao.txt voice.wav --voz <id> --estilo <estilo>`. A voz é a do `canal.md` (`Voz (Voice Studio)`); se não houver, liste com `voz.mjs vozes` e pergunte ao usuário uma vez. Estilo: o do `canal.md` ou "narrador firme e caloroso, ritmo de contador de histórias, levemente animado". Se o Voice Studio estiver fechado, abra o app ou peça ao usuário para abrir.
+3. O `voz.mjs` já deixa `voice.wav` pronto na pasta do projeto (texto longo vira partes juntadas em ordem). Nunca altere a voz.
+4. **Confira a duração** com ffprobe contra a estimativa do roteiro. Se ficou mais de 20 % mais longa, gere de novo com `--velocidade` 1,05-1,15 ou outro estilo; se ainda não couber, sugira enxugar o roteiro.
+5. Siga direto para a Etapa 4 usando `voice.wav` em todos os comandos (timing, mix). Se o usuário trocar a voz depois, gere de novo com a nova voz e refaça a partir da 4.1.
 
 ## Etapa 4: Montar o vídeo (depois do upload ou da narração gerada)
 
@@ -184,7 +184,7 @@ Reescreva a seção de música e a lista de cues no fim de `tools/audio.mjs` par
 
 ## Modo lote (chamado pela skill `producao-em-serie`)
 
-Quando a `producao-em-serie` conduz, a ideia, o roteiro aprovado, a pasta do projeto (`<lote>/<id>-<slug>`) e a voz já vêm prontos: pule as Etapas 1-3 e a seção da free-voice (as narrações são pedidas em lote). Faça a Etapa 4 até a checagem de stills (4.7), incluindo o som da 4.8 (seção de música e cues do `tools/audio.mjs`), mas **não** renderize o vídeo completo nem rode `finish.mjs`. Quando a folha estiver boa, marque `"status": "stills-ok"` no `serie.json`; o render roda em fila pelo `lote.mjs`. A legenda continua obrigatória.
+Quando a `producao-em-serie` conduz, a ideia, o roteiro aprovado, a pasta do projeto (`<lote>/<id>-<slug>`) e a voz já vêm prontos: pule as Etapas 1-3 e a seção da free-voice (as narrações são geradas em lote pelo `lote.mjs narrar`). Faça a Etapa 4 até a checagem de stills (4.7), incluindo o som da 4.8 (seção de música e cues do `tools/audio.mjs`), mas **não** renderize o vídeo completo nem rode `finish.mjs`. Quando a folha estiver boa, marque `"status": "stills-ok"` no `serie.json`; o render roda em fila pelo `lote.mjs`. A legenda continua obrigatória.
 
 ## Detalhes do motor (já no kit; mantenha se reconstruir)
 

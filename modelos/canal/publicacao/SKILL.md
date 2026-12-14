@@ -1,6 +1,6 @@
 ---
 name: publicacao
-description: Prepara um vídeo pronto para publicar no YouTube Shorts e no TikTok - título (com alternativas para teste A/B), descrição, hashtags, tags, legenda do TikTok, comentário fixado, metadados (categoria, conteúdo para crianças, conteúdo sintético) e a capa/thumbnail gerada a partir de um frame do vídeo com texto grande, nos formatos vertical e horizontal. Valida tudo contra os limites das plataformas e entrega um publicacao.md pronto para copiar. Use quando o usuário pedir título, descrição, hashtags, thumbnail, capa, metadados ou "deixar pronto para postar" de um vídeo.
+description: Prepara um vídeo pronto para publicar no YouTube Shorts e no TikTok - título (com alternativas para teste A/B), descrição, hashtags, tags, legenda do TikTok, comentário fixado, metadados (categoria, conteúdo para crianças, conteúdo sintético) e a capa/thumbnail gerada a partir de um frame do vídeo com texto grande, nos formatos vertical e horizontal. Valida tudo contra os limites das plataformas, entrega um publicacao.md pronto para copiar, sobe e agenda o vídeo no YouTube pela API (login OAuth do canal) e puxa as métricas do YouTube Analytics (retenção, % assistido, views engajadas, fonte de tráfego, CTR). Use quando o usuário pedir título, descrição, hashtags, thumbnail, capa, metadados, "deixar pronto para postar", subir/agendar no YouTube, conectar o canal ou ver retenção/desempenho dos vídeos.
 ---
 
 # Publicação: título, descrição, capa e metadados
@@ -8,15 +8,16 @@ description: Prepara um vídeo pronto para publicar no YouTube Shorts e no TikTo
 Entrada: a pasta de um projeto das skills de vídeo (tem `out/<titulo>.mp4`, `work/script.txt` e, se o render foi local, `frames/`). Saída, em `<projeto>/publicacao/`:
 
 ```
-publicacao.json        tudo em formato de máquina (o upload automático vai ler daqui no futuro)
+publicacao.json        tudo em formato de máquina (o youtube.mjs enviar lê daqui)
 publicacao.md          tudo pronto para copiar e colar no YouTube Studio e no TikTok
 capa-vertical-A.jpg    1080x1920 (capa do Short / do TikTok), mais as variações -B, -C
 capa-horizontal-A.jpg  1280x720 (reserva para playlist e vídeo longo)
 candidatos.jpg         folha com os frames limpos candidatos a capa
 previa.jpg             as variações como aparecem no YouTube e no TikTok
+youtube.json           id, link e data de estreia depois do upload (youtube.mjs enviar)
 ```
 
-O upload e o agendamento ainda são manuais: o usuário usa o `publicacao.md`.
+YouTube: upload e agendamento automáticos pelo `youtube.mjs` (seção *YouTube: upload e métricas*). TikTok: manual, o usuário usa o `publicacao.md`.
 
 ## Regras
 
@@ -115,3 +116,32 @@ Grave `<projeto>/publicacao/publicacao.json` (caminhos relativos ao projeto):
 Mande as duas capas com SendUserFile e, no texto: o título escolhido (+ as alternativas numa linha), a descrição e a legenda do TikTok em blocos copiáveis e o caminho do `publicacao.md`. Se existir `pauta.md`, marque a ideia como "pronto para publicar". Pergunte se quer ajustar algo (título, capa) antes de dar como fechado. Se o vídeo é de um lote, o MP4 e a capa principal também vão para `<canal>/videos/` (a `producao-em-serie` cuida disso); depois que o usuário postar, registre os links com `lote.mjs postado` para entrarem no histórico do canal.
 
 **Modo lote** (chamado pela `producao-em-serie`): faça os passos 1-5 para cada vídeo sem perguntar nada (só a pergunta de "conteúdo para crianças", uma vez, se faltar), escolha você os títulos e frames, e no fim mostre uma tabela única (vídeo, título, texto da capa) e a `previa.jpg` de cada vídeo (pode ser só a variação principal de cada um, para caber numa folha), para o usuário aprovar tudo de uma vez.
+
+## YouTube: upload e métricas (`tools/youtube.mjs`)
+
+Usa o login OAuth **do próprio canal** (diferente da chave só de leitura da `pesquisa-tendencias`). O token fica em `<canal>/.youtube/token.json`, um por canal; nunca vai para o git nem para os zips.
+
+- `node <skill>/tools/youtube.mjs login <canal>`: abre o navegador para o usuário entrar e autorizar o canal (uma vez por canal). **Quem faz o login é o usuário**: você só roda o comando e espera; nunca digite senha nem código. Em contas com vários canais, ele escolhe o canal na tela do Google.
+- `node <skill>/tools/youtube.mjs quem <canal>`: confere qual canal está conectado.
+- `node <skill>/tools/youtube.mjs enviar <projeto> [--canal <pasta>] [--privacidade private|unlisted|public] [--forcar]`: sobe `out/*.mp4` com título, descrição, tags, categoria, idioma, "para crianças" e "conteúdo sintético" do `publicacao.json`. Com `agendamento.youtube` no futuro, sobe **privado com estreia agendada** (`publishAt`); sem agendamento, sobe privado (ou a `--privacidade` pedida). Tenta aplicar a capa vertical (a API às vezes recusa capa em Shorts; aí fica o frame que o YouTube escolher) e coloca na `playlist`, se houver. O comentário só pode ser publicado com o vídeo no ar: fica pendente e sai no `comentar` (o `lote.mjs enviar` faz isso sozinho). A API não fixa comentário. Grava `publicacao/youtube.json`; rodar de novo não sobe duplicado.
+- `node <skill>/tools/youtube.mjs comentar <projeto>`: publica o comentário de um vídeo que já está no ar.
+- `node <skill>/tools/youtube.mjs metricas <canal> [--dias 90]`: YouTube Analytics de todos os vídeos no ar do `historico.json`: views engajadas por dia, % assistido, duração média, retenção em ~3 s, no meio e no fim, % das views vindas do feed de Shorts, CTR da capa (se a API devolver para o canal), likes, compartilhamentos e inscritos. Cruza com o gancho (1ª frase do roteiro) e o texto da capa, grava `pesquisa/<data>-metricas.md` e `.json` e as métricas no `historico.json`. Custa pouco: 1 consulta por vídeo para a fonte de tráfego e 1 para a retenção (`--sem-retencao` pula esta).
+
+Upload é publicar: só suba vídeo que o usuário aprovou (título e capa). Cota: cada upload gasta bastante da cota diária da API (cerca de 1.600 de 10.000 unidades no modelo clássico), ou seja, ~6 uploads por dia por projeto; o `enviar` avisa quando a cota acaba e o lote continua no dia seguinte.
+
+Como ler as métricas para decidir:
+- Em Shorts, **% assistido e retenção em ~3 s** dizem se o gancho segura. É isso que faz o feed mostrar o vídeo para mais gente. Use para escolher os moldes de gancho do próximo lote.
+- **Views engajadas** (não "views") são a base de comparação: o YouTube conta como view cada vez que um Short começa ou repete.
+- **Feed Shorts** baixo = o algoritmo não empurrou.
+- **CTR** só mede a capa na busca, na aba do canal e nos sugeridos (no feed de Shorts não aparece capa). Serve para comparar as variações de capa, não o gancho.
+- "Viewed vs. swiped away" (quantos deslizaram) só aparece no YouTube Studio; a API não tem.
+
+### Login do YouTube (uma vez)
+
+Se o `youtube.mjs` disser que falta o cliente OAuth, passe este passo a passo ao usuário e espere. Pode ser o mesmo projeto do Google Cloud da chave da pesquisa.
+
+1. https://console.cloud.google.com/ → o projeto → **APIs e serviços → Biblioteca**: ative **YouTube Data API v3** e **YouTube Analytics API**.
+2. **Google Auth Platform** (ou "Tela de consentimento OAuth"): tipo **Externo**, nome do app qualquer, o e-mail do usuário. Em **Público-alvo**, clique em **Publicar app** (em produção). Se ficar em "Teste", o login expira a cada 7 dias. O Google vai mostrar "app não verificado" no login: como o app é do próprio usuário, ele clica em **Avançado → Acessar**.
+3. **Clientes → Criar cliente → App para computador**. Baixe o JSON e salve como `<skill publicacao>/client_secret.json` (ou mande aqui que você salva; não repita o conteúdo no chat).
+4. `youtube.mjs login <canal>`: o usuário autoriza no navegador.
+5. **Auditoria (importante):** vídeos enviados pela API de um projeto **não auditado** ficam **travados como privados** (regra do YouTube para projetos criados depois de 28/07/2020) e não dá para torná-los públicos depois. Para liberar, o usuário preenche o formulário de auditoria da YouTube API (https://support.google.com/youtube/contact/yt_api_form), explicando que é uma ferramenta própria para subir os vídeos do próprio canal. É gratuito, mas leva algumas semanas. Até sair, faça um teste com 1 vídeo para confirmar o estado e, se travar, continue subindo pelo YouTube Studio com o `publicacao.md`.

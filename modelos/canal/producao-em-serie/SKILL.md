@@ -1,15 +1,16 @@
 ---
 name: producao-em-serie
-description: Produz vários shorts de uma vez para um canal dark (por exemplo, uma semana de posts) - escolhe as ideias da pauta, escreve todos os roteiros, junta todas as narrações num pedido só para o Voice Studio, monta os vídeos com as skills de vídeo (cartoon-short, low-poly-short-*), renderiza a fila em sequência, prepara título, descrição e capa de cada um (skill publicacao) e monta o calendário de postagem do YouTube Shorts e do TikTok. Retoma um lote parado de onde parou e mantém o histórico do canal (todo vídeo feito, com links, views e os MP4 finais numa pasta só). Use quando o usuário pedir vários vídeos, um lote, uma semana/mês de conteúdo, produção em série/em massa, calendário de postagem, "continuar o lote", histórico de vídeos ou marcar um vídeo como postado.
+description: Produz vários shorts de uma vez para um canal dark (por exemplo, uma semana de posts) - escolhe as ideias da pauta, escreve todos os roteiros, gera todas as narrações no Voice Studio deste PC, monta os vídeos com as skills de vídeo (cartoon-short, low-poly-short-*), renderiza a fila em sequência, prepara título, descrição e capa de cada um (skill publicacao) monta o calendário de postagem, sobe e agenda tudo no YouTube e limpa o disco depois de postar. Retoma um lote parado de onde parou e mantém o histórico do canal (todo vídeo feito, com links, views e os MP4 finais numa pasta só). Use quando o usuário pedir vários vídeos, um lote, uma semana/mês de conteúdo, produção em série/em massa, calendário de postagem, "continuar o lote", histórico de vídeos, subir/agendar no YouTube, limpar espaço ou marcar um vídeo como postado.
 ---
 
 # Produção em série: pauta → N vídeos prontos para postar + calendário
 
-Orquestra as outras skills; não substitui nenhuma. O trabalho criativo de cada vídeo (roteiro, plano, `story.js`, som) segue **exatamente** as regras da skill de vídeo daquele formato; leia o `SKILL.md` dela antes de começar. O que esta skill muda é a **ordem**: cada etapa é feita para o lote inteiro, para o usuário interagir poucas vezes (aprovar roteiros, gerar as vozes, aprovar o resultado).
+Orquestra as outras skills; não substitui nenhuma. O trabalho criativo de cada vídeo (roteiro, plano, `story.js`, som) segue **exatamente** as regras da skill de vídeo daquele formato; leia o `SKILL.md` dela antes de começar. O que esta skill muda é a **ordem**: cada etapa é feita para o lote inteiro, para o usuário interagir poucas vezes (aprovar os roteiros e aprovar o resultado). Voz, render, upload e agendamento rodam sem ele.
 
 ## Regras
 
-- Tudo das skills de vídeo vale aqui: ideias originais, legenda sempre, nunca alterar a voz, a voz só vem do Voice Studio (skill `free-voice`).
+- Tudo das skills de vídeo vale aqui: ideias originais, legenda sempre, nunca alterar a voz, a voz só vem do Voice Studio deste PC (skill `free-voice`).
+- Subir vídeo é publicar: só envie o que o usuário aprovou (roteiros no passo 2, títulos e capas no passo 7).
 - **Variedade de verdade** dentro do lote: temas diferentes, ganchos com moldes diferentes, cenários diferentes. Canal que posta o mesmo vídeo com troca de palavra cai em "conteúdo repetitivo" e perde monetização.
 - O lote pode ficar grande para uma conversa só: o estado vive em disco (`serie.json`, `status.md`). Atualize a cada etapa para poder retomar.
 - Mantenha o usuário informado com a lista de tarefas (uma linha por etapa, não por vídeo).
@@ -24,8 +25,7 @@ videos/                 só os finais: <lote>_<id>-<slug>.mp4 + .jpg (capa princ
 lotes/<AAAA-MM-DD>/
   serie.json            manifesto do lote (fonte da verdade)
   status.md             tabela gerada por lote.mjs status
-  narracoes.md          todos os textos para o Voice Studio
-  audios/               onde o usuário põe 01.wav, 02.wav…
+  audios/               01.wav, 02.wav… gerados pelo lote.mjs narrar (ou enviados pelo usuário)
   calendario.md         datas e horários de postagem
   lote.log              log do render em fila
   01-<slug>/            projeto completo do vídeo 01 (kit de vídeo + publicacao/)
@@ -44,18 +44,21 @@ lotes/<AAAA-MM-DD>/
 }
 ```
 
-A pasta de cada vídeo é sempre `<id>-<slug>`. O `status` é recalculado pelo disco (`ideia → roteiro → aguardando-voz → voz-ok → timing-ok → stills-ok → renderizando → frames-ok → pronto → publicacao-ok → postado`; `erro` se o render falhar). Você marca à mão só `stills-ok` (o vídeo está aprovado para o render); `postado` vem do comando `postado`.
+A pasta de cada vídeo é sempre `<id>-<slug>`. O `status` é recalculado pelo disco (`ideia → roteiro → aguardando-voz → voz-ok → timing-ok → stills-ok → renderizando → frames-ok → pronto → publicacao-ok → agendado → postado`; `erro` se o render falhar; `enviado-privado` se subiu sem agendamento). Você marca à mão só `stills-ok` (o vídeo está aprovado para o render); `agendado`/`postado` vêm do `enviar` (vira `postado` sozinho quando passa a hora) ou do comando `postado`.
 
 ## Ferramenta (`tools/lote.mjs`)
 
 Ache a pasta desta skill (`find / -name SKILL.md -path "*producao-em-serie*" 2>/dev/null`). Os comandos de lote recebem o caminho do `serie.json` (ou a pasta do lote):
 
 - `node <skill>/tools/lote.mjs status <serie.json>`: recalcula o estado de cada vídeo pelos arquivos, mostra voz (real vs estimada), frames, MP4 e agendamento, e grava `status.md`.
+- `node <skill>/tools/lote.mjs narrar <serie.json> [--ids 01,02] [--voz <id>] [--estilo "..."]`: gera a voz de cada vídeo que tem `work/narracao.txt` e ainda não tem voz, no Voice Studio deste PC (`free-voice/tools/voz.mjs`, API local), em `<lote>/audios/<id>.wav`, e já roda o `vozes`. A voz vem do `canal.md` (`- Voz (Voice Studio): <id>`, `- Estilo da voz: ...`); um vídeo pode ter `"estiloVoz"` próprio no `serie.json`. Para refazer um, passe `--ids`. Sai com código 4 se o Voice Studio estiver fechado.
 - `node <skill>/tools/lote.mjs vozes <serie.json> <pasta>`: pega `01.wav`, `01-parte2.wav`… (ou arquivos com o slug no nome) e deixa `voice.wav` em cada projeto. Converte e junta as partes em ordem sem mexer na voz e avisa se a voz ficou mais de 20 % mais longa que o roteiro.
 - `node <skill>/tools/lote.mjs timing <serie.json> [--ids 01,02]`: roda o `tools/timing.mjs` de cada projeto.
 - `node <skill>/tools/lote.mjs render <serie.json> [--ids 01,02]`: fila sequencial dos vídeos `stills-ok` (ou dos `--ids`): render dos frames (`RESUME=1`, continua se cair) → `audio.mjs` → `mix.mjs` → `finish.mjs`. Registra tudo em `lote.log`. Demora: rode com `run_in_background`.
 - `node <skill>/tools/lote.mjs calendario <serie.json> --inicio AAAA-MM-DD [--yt 18:00] [--tt 19:00] [--por-dia 1] [--pular dom] [--fuso -03:00]`: distribui os vídeos nos dias e horários, grava em `serie.json`, no `publicacao.json` de cada vídeo e em `calendario.md`. Vários horários: `--yt 12:00,18:00 --por-dia 2`.
 - `node <skill>/tools/lote.mjs postado <serie.json> <id> --yt <url> --tt <url> [--data AAAA-MM-DD]`: marca o vídeo como publicado, com os links (a data padrão é hoje).
+- `node <skill>/tools/lote.mjs enviar <serie.json> [--ids 01,02]`: sobe no YouTube cada vídeo em `publicacao-ok`, **agendado** para a data do calendário (`publicacao/youtube.mjs enviar` da skill `publicacao`; precisa do login do canal, veja lá). Registra o link no `serie.json` e no histórico. Rodar de novo é seguro: o que já subiu não sobe de novo, e os comentários que esperavam o vídeo ir ao ar são publicados. Para no primeiro erro de login, cota ou limite de uploads.
+- `node <skill>/tools/lote.mjs limpar <serie.json | pastaDoCanal> [--apagar] [--incluir-agendados]`: libera disco dos vídeos que **já estão no ar** e cujo MP4 final está guardado (mesmo tamanho) em `<canal>/videos/`: apaga `frames/`, `stills/`, `node_modules/` e os áudios intermediários de `out/`. Mantém roteiro, `voice.wav`, `story.js`, `publicacao/` e o MP4, então dá para renderizar de novo (rodando o `setup.mjs` do kit para reinstalar o Playwright). Sem `--apagar` só mostra o que sairia e quanto libera.
 - `node <skill>/tools/lote.mjs historico <pastaDoCanal>`: refaz o histórico a partir de todos os `lotes/*/serie.json` (use na primeira vez, depois de apagar/mover lotes, ou para atualizar as views no `historico.md`).
 
 ### Histórico do canal
@@ -80,21 +83,15 @@ Escolha as ideias (prioridade alta primeiro, variando tema e formato), crie `lot
 
 Escreva todos os roteiros seguindo a Etapa 3 da skill de cada formato (duração do formato ou a duração-alvo da pesquisa). Mostre tudo numa resposta: para cada vídeo, título, roteiro num bloco, palavras e duração estimada. Pergunte se aprova ou o que mudar (o usuário pode citar pelo número). Ajuste só os pedidos.
 
-### 3. Projetos + narrações (uma ida ao Voice Studio)
+### 3. Projetos + narrações (Voice Studio, sem o usuário)
 
 1. Para cada vídeo: `node <skill-do-formato>/kit/tools/setup.mjs <lote>/<id>-<slug>`, salve `work/script.txt` (roteiro final) e `work/narracao.txt` (regras da `free-voice`: sem `#` e `*`, números por extenso, mesmas palavras). Formatos low-poly: preencha a persona/`BRAND` pelo `universo.md` daquela skill.
-2. Monte `narracoes.md` com um bloco por vídeo, cada um com o nome do arquivo a exportar:
+2. Confira a voz do canal: se o `canal.md` não tem `- Voz (Voice Studio): <id>`, rode `voz.mjs vozes` (skill `free-voice`), mostre as opções e pergunte uma vez; grave a escolha no `canal.md`.
+3. `node <skill>/tools/lote.mjs narrar <serie.json>` (pode demorar: rode com `run_in_background`). Se sair com código 4, o Voice Studio está fechado: abra o app (Menu Iniciar) ou peça ao usuário para abrir, e rode de novo; ele continua de onde parou.
 
-   ```
-   ## 01.wav — A geladeira que fala francês (estilo: sério fingindo que é óbvio, ritmo rápido)
-   <texto>
-   ```
+### 4. Timing
 
-3. Mostre os blocos no chat (prontos para copiar), o passo a passo do Voice Studio uma vez só (da `free-voice`) e peça: **"Gere cada texto, exporte em WAV com o nome indicado (01.wav, 02.wav…) e coloque todos em `<lote>/audios/` ou anexe aqui."** Pare e espere.
-
-### 4. Vozes e timing
-
-`lote.mjs vozes <serie.json> <lote>/audios` e `lote.mjs timing <serie.json>`. Confira os alertas de duração; se algum ficou muito longo, avise o usuário (pode regenerar só aquele).
+`lote.mjs timing <serie.json>`. Confira os alertas de duração do `narrar`; se algum ficou muito longo, gere de novo só aquele (`narrar --ids 03 --estilo "...ritmo mais rápido"`, ou `"estiloVoz"` no `serie.json`) antes do timing.
 
 ### 5. Montagem (vídeo a vídeo, sem render completo)
 
@@ -117,8 +114,11 @@ Siga a skill `publicacao` em **modo lote** para cada vídeo pronto: títulos, ca
 1. `lote.mjs calendario <serie.json> --inicio <data> --yt <hh:mm> --tt <hh:mm>` com a frequência e os horários do `canal.md` (fuso de Brasília `-03:00`).
 2. `lote.mjs status <serie.json>` final.
 3. Atualize a `pauta.md` (essas ideias viram "pronto para publicar") e, se nasceram personagens novos, o `universo.md`.
-4. Entregue: o `calendario.md` (tabela no chat), a pasta do lote e a folha de capas. Diga que o agendamento ainda é manual: em cada data, abrir o `publicacao.md` do vídeo e subir o arquivo de `<canal>/videos/` com **Programar** no YouTube Studio e no TikTok. Mande um MP4 só se o usuário pedir (são vários arquivos grandes).
+4. **YouTube**: `lote.mjs enviar <serie.json>` sobe e agenda todos (o usuário já aprovou títulos e capas no passo 7; se ele pediu para revisar antes de subir, espere o OK). Sem login do canal, passe o passo a passo da skill `publicacao` (seção *Login do YouTube*) e espere. Se o app OAuth ainda não passou na auditoria do YouTube, os vídeos ficam travados como privados: avise e não agende o lote inteiro assim.
+5. Entregue: o `calendario.md` (tabela no chat) com os links do YouTube, a pasta do lote e a folha de capas. **TikTok** continua manual: em cada data, abrir o `publicacao.md` do vídeo e subir o arquivo de `<canal>/videos/` com **Programar**. Mande um MP4 só se o usuário pedir (são vários arquivos grandes).
 
 ### 9. Depois de postar
 
-Quando o usuário disser que postou (ou colar os links), rode `lote.mjs postado <serie.json> <id> --yt <url> --tt <url>` para cada vídeo e marque na `pauta.md` como "publicado". Uma semana depois (ou antes do próximo lote), sugira `yt.mjs meus <canal>` + `lote.mjs historico <canal>` para ver quais vídeos e formatos foram melhor, e use isso no planejamento do próximo lote.
+Os links do YouTube já entram pelo `enviar`. Quando o usuário postar no TikTok (ou colar links), rode `lote.mjs postado <serie.json> <id> --tt <url>` e marque na `pauta.md` como "publicado". Rode `lote.mjs enviar <serie.json>` de novo depois que os vídeos forem ao ar, para publicar os comentários pendentes.
+
+Uma semana depois (ou antes do próximo lote): `youtube.mjs metricas <canal>` (skill `publicacao`: retenção, % assistido, views engajadas, feed de Shorts, CTR) + `lote.mjs historico <canal>`, e use os ganchos e formatos que seguraram melhor no planejamento do próximo lote. Depois, `lote.mjs limpar <canal>` (mostra o que sairia) e `--apagar` para liberar o disco dos vídeos já no ar.

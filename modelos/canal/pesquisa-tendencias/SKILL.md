@@ -82,7 +82,7 @@ Como ler os números:
 
 ### 1. Objetivo
 
-Se o canal já tem `historico.md` com vídeos postados, comece por ele: rode `meus <canal>` e use os resultados do próprio canal (o que teve mais views/dia, qual formato) como o dado mais forte da pesquisa, acima dos números de outros canais.
+Se o canal já tem `historico.md` com vídeos postados, comece por ele: rode `meus <canal>` e, se o canal tem login (`<canal>/.youtube/token.json`), `youtube.mjs metricas <canal>` (skill `publicacao`). Use os resultados do próprio canal como o dado mais forte da pesquisa, acima dos números de outros canais: **% assistido e retenção em ~3 s por gancho** dizem que molde de gancho segura (repita o molde, troque o tema); views engajadas/dia e formato dizem o que o algoritmo empurrou.
 
 Pergunte (AskUserQuestion, se não estiver claro) o que o usuário quer agora:
 - **Escolher um nicho** (canal novo, ainda sem tema): vá para 2.
