@@ -15,6 +15,7 @@ Provado com o exemplo "A geladeira que fala francês" (41 s, 19 planos, `kit/exa
 
 - Ideias, roteiros, personagens e planos são sempre originais. Nunca recrie um vídeo de outro criador nem reaproveite bordões, personas ou personagens recorrentes de outro canal. Construa um universo próprio do canal do usuário em `universo.md`.
 - Sem pessoas reais vivas como personagens, sem mascotes ou logos de marcas.
+- Sempre com legendas: todo vídeo sai com a legenda palavra por palavra da narração. Nunca desligue, mesmo que o usuário não peça.
 - Nunca edite nem re-cronometre a voz. A imagem segue a voz: cada reação visual cai 0-3 frames antes da palavra.
 - Áudio: a cama musical fica 10 dB abaixo da voz (gated RMS), medido nas referências. SFX ficam a 50 % (-6 dB) ou menos, com picos limitados a 0,7x o pico da voz. Mixe sempre com `mix.mjs`. Nenhum ducking ou compressão: no fim só entra um ganho linear e um limitador.
 - A identidade do canal (persona, frase de seguir, acessório, cores do CTA) vem do usuário e fica em `universo.md` + `BRAND` no `story.js`. Nunca invente uma persona: pergunte na Etapa 1.
@@ -174,4 +175,4 @@ Mande a folha ao usuário com um resumo de uma linha por plano e comece o render
 
 - `index.html` carrega `main.js` (ES module, importmap `three`) num servidor HTTP local aberto por `render.mjs` via Playwright; `window.ready` após carregar fontes; `window.renderFrame(f)` desenha; o frame sai como JPEG 0,94 do canvas 2D (WebGL + overlay compostos).
 - Visual: `MeshLambertMaterial` flat, `PCFSoftShadowMap`, luz hemisférica + sol (sombra 2048, centrada em `light.c`) + fill, `NoToneMapping`, saída sRGB, fundo em gradiente por ambiente.
-- Legenda automática: palavra atual de `WORDS` (Poppins Bold 80 px, branca com contorno preto, amarela se `hl`, y = 1320), some 1,5 s após a última palavra. `STORY.captions = false` desliga; `noCaption` por plano.
+- Legenda automática: palavra atual de `WORDS` (Poppins Bold 80 px, branca com contorno preto, amarela se `hl`, y = 1320), some 1,5 s após a última palavra. A legenda é obrigatória: nunca use `STORY.captions = false`. `noCaption` só em plano sem narração.

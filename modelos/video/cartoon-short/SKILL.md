@@ -13,7 +13,7 @@ Exemplo pronto no kit: "Um homem vendeu a Torre Eiffel" (15 frases, 15 planos, c
 
 - Histórias, personagens e planos são sempre originais. Nunca recrie o vídeo de outro criador plano a plano. Ofereça uma versão original da mesma ideia.
 - Sem pessoas reais vivas citadas como personagens, sem mascotes ou logos de marcas.
-- Sem legendas, a menos que o usuário peça. Texto dentro da cena (uma placa, um recado entalhado) pode, e precisa ler certo (não espelhado).
+- Sempre com legendas: todo vídeo sai com a narração legendada (`CAPTIONS = 'phrase'` por padrão; `'word'` se o usuário preferir uma palavra por vez). Nunca use `'none'`, mesmo que pareça combinar melhor com a cena. Texto dentro da cena (uma placa, um recado entalhado) pode, e precisa ler certo (não espelhado).
 - Nunca edite nem re-cronometre a voz. A imagem segue a voz: cada reação visual cai 0-3 frames antes da sua palavra.
 - Áudio: a cama musical fica a 50 % do volume da voz (−6 dB, gated RMS). SFX a 50 % ou um pouco menos, com picos limitados para nenhum golpe estourar por cima da narração. Mixe sempre com `mix.mjs`, nunca à mão. Nenhum ducking ou compressão que mude essa proporção; só um ganho linear e um limitador vão na mixagem toda.
 - Mantenha o usuário informado com a lista de tarefas. Mande uma folha de stills antes do render longo.
@@ -124,7 +124,7 @@ Uma linha por plano: frames, palavras, cenário, luz, movimento de câmera, pers
 - `actors(f)` → cards criados com `A(id, who, pos, f, seed, { face, arms: [esq, dir], look, prop, bob, roll, squash, flip })`. `A` já adiciona balanço de idle e piscadas.
 - `fx(f)` → `[{ kind, pos, size, rot, sx, op }]` com os tipos de `fx.js`: bulb, coin, bill, fakebill, puff, sweat, sparkle, question.
 - `world(f, anim)` anima as peças que o `world.js` colocou em `anim` (bandeiras, água, placas, portas).
-- `CAPTIONS`: `'none'` | `'phrase'` (a frase inteira aparece com pop, a última destacada) | `'word'` (uma palavra por vez). O exemplo vem com `'phrase'`; use `'none'` a menos que o usuário tenha pedido legendas (ver Regras).
+- `CAPTIONS`: `'none'` | `'phrase'` (a frase inteira aparece com pop, a última destacada) | `'word'` (uma palavra por vez). O exemplo vem com `'phrase'`, que é o padrão. Use `'word'` se o usuário pedir; nunca `'none'` (ver Regras).
 
 ### 4.4 Mundo (`web/world.js`)
 
@@ -178,7 +178,7 @@ Reescreva a seção de música e a lista de cues no fim de `tools/audio.mjs` par
 
 - Rode `node tools/render.mjs frames "0-<TOTAL-1>"` com `run_in_background` no Bash, acompanhado por um loop de Monitor que reporta o progresso e pega erros ou o fim do processo. `RESUME=1` continua depois de uma interrupção.
 - Rode `node tools/finish.mjs "Título"`. Ele aplica um ganho linear até ~−14 LUFS mais um limitador de pico em −1 dBTP, codifica H.264 CRF 17 + AAC, roda a QA de congelamento/preto e loudness e grava `out/qa_sheet.jpg`. Olhe a folha. Trechos congelados ≥ 0,4 s ou frames pretos precisam de correção.
-- Entregue o MP4 com SendUserFile e poucas linhas sobre o que cada plano mostra. Ofereça legendas, ajustes ou a próxima ideia da lista.
+- Entregue o MP4 com SendUserFile e poucas linhas sobre o que cada plano mostra. Ofereça ajustes ou a próxima ideia da lista.
 
 ## Detalhes do motor (já no kit; mantenha se reconstruir)
 
