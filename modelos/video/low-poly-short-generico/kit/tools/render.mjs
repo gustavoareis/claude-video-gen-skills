@@ -25,6 +25,8 @@ function parse(s) {
   return out;
 }
 const frames = parse(spec);
+// RENDER_OPTS='{"legenda":false,"overlays":false,"cam":{"pos":[x,y,z],"tgt":[x,y,z],"fov":35}}' gera frames limpos para capa
+const ROPTS = process.env.RENDER_OPTS ? JSON.parse(process.env.RENDER_OPTS) : {};
 fs.mkdirSync(path.join(root, outDir), { recursive: true });
 
 const GPU = process.platform === 'win32' ? ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu'] : process.platform === 'darwin' ? ['--use-angle=metal', '--ignore-gpu-blocklist'] : ['--use-angle=gl', '--ignore-gpu-blocklist'];
@@ -43,7 +45,7 @@ const t0 = Date.now(); let n = 0;
 for (const f of frames) {
   const file = path.join(root, outDir, `f${String(f).padStart(4, '0')}.jpg`);
   if (process.env.RESUME && fs.existsSync(file)) continue;
-  const url = await page.evaluate((f) => window.renderFrame(f), f);
+  const url = await page.evaluate(([f, o]) => window.renderFrame(f, o), [f, ROPTS]);
   fs.writeFileSync(file, Buffer.from(url.split(',')[1], 'base64'));
   n++;
   if (n % 30 === 0) console.log(`frame ${f} (${n}/${frames.length}) ${((Date.now() - t0) / n / 1000).toFixed(2)} s/frame`);

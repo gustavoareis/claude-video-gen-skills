@@ -36,6 +36,8 @@ Pergunte também a duração se não foi dita. Padrão do formato: **80-110 s** 
 
 ## Etapa 2: 10 ideias
 
+**Pauta do canal:** se existir uma pasta do canal (padrão `~/canais/<canal>/`) com `pauta.md`, que vem da skill `pesquisa-tendencias`, comece pelas ideias de prioridade alta dela que forem deste formato e complete as 10 com ideias novas. Use a duração-alvo e os padrões de gancho da síntese em `pesquisa/`.
+
 Dê exatamente 10 ideias numeradas numa resposta e peça um número (ou "mais"). Cada ideia tem:
 
 - **Título** (como seria a capa, 3-7 palavras).
@@ -169,7 +171,11 @@ Mande a folha ao usuário com um resumo de uma linha por plano e comece o render
 
 - `node tools/render.mjs frames "0-<TOTAL-1>"` em background (`RESUME=1` continua após interrupção).
 - `node tools/finish.mjs "Título"`: ganho linear até -14 LUFS + limitador, H.264 CRF 17 + AAC, QA de congelamento/preto, `out/qa_sheet.jpg`. Olhe a folha; trechos congelados ≥ 0,4 s ou frames pretos precisam de correção.
-- Entregue o MP4 com SendUserFile e poucas linhas sobre os planos. Ofereça ajustes, a próxima ideia da lista, ou atualizar o `universo.md` com os personagens novos que nasceram neste vídeo.
+- Entregue o MP4 com SendUserFile e poucas linhas sobre os planos. Ofereça ajustes, a próxima ideia da lista, ou atualizar o `universo.md` com os personagens novos que nasceram neste vídeo. Ofereça também a skill `publicacao` (título, descrição, hashtags e capa prontos para postar).
+
+## Modo lote (chamado pela skill `producao-em-serie`)
+
+Quando a `producao-em-serie` conduz, a ideia, o roteiro aprovado, a pasta do projeto (`<lote>/<id>-<slug>`) e a voz já vêm prontos: pule as Etapas 1-3 e a seção da free-voice (as narrações são pedidas em lote). Faça a Etapa 4 até a checagem de stills (4.4), incluindo o som da 4.5 (`STORY.cues` e `STORY.music`), mas **não** renderize o vídeo completo nem rode `finish.mjs`. Quando a folha estiver boa, marque `"status": "stills-ok"` no `serie.json`; o render roda em fila pelo `lote.mjs`. A legenda continua obrigatória.
 
 ## Arquitetura (para editar o kit)
 

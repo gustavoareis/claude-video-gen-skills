@@ -1,6 +1,6 @@
 # claude-video-gen-skills
 
-Skills para o Claude que transformam uma ideia em vídeo curto vertical (1080x1920) narrado em pt-BR: o Claude sugere ideias, escreve o roteiro e monta o MP4 final com animação, música, efeitos sonoros e legendas.
+Skills para o Claude que transformam uma ideia em vídeo curto vertical (1080x1920) narrado em pt-BR: o Claude sugere ideias, escreve o roteiro e monta o MP4 final com animação, música, efeitos sonoros e legendas. As skills de canal cuidam do resto: pesquisa de nicho e tendências, título, descrição, capa, produção em série e calendário de postagem.
 
 ## Skills
 
@@ -24,6 +24,20 @@ Requisitos: Node 18+ (o cartoon-short pede 20+), ffmpeg e ffprobe no PATH e aces
 
 Requisitos: o Voice Studio instalado no PC onde você gera a voz e ffmpeg/ffprobe no PATH (para converter ou juntar o áudio recebido).
 
+### Canal (`modelos/canal/`)
+
+Do nicho ao vídeo pronto para postar, para operar um canal dark de shorts no YouTube e no TikTok.
+
+| Skill | O que faz |
+|---|---|
+| [pesquisa-tendencias](modelos/canal/pesquisa-tendencias/SKILL.md) | Pesquisa de nicho e tendências com dados reais da YouTube Data API: views/dia, outliers (views muito acima do tamanho do canal), raio-X de concorrentes, palavras dos títulos e autocomplete. Gera uma síntese e a `pauta.md` priorizada que as skills de vídeo usam. |
+| [publicacao](modelos/canal/publicacao/SKILL.md) | Título (com alternativas para teste A/B), descrição, hashtags, tags, legenda do TikTok, comentário fixado, metadados e a capa gerada de um frame do vídeo (vertical 1080x1920 e horizontal 1280x720). Valida os limites das plataformas e gera um `publicacao.md` pronto para copiar. |
+| [producao-em-serie](modelos/canal/producao-em-serie/SKILL.md) | Vários vídeos de uma vez: roteiros aprovados juntos, todas as narrações num pedido só para o Voice Studio, render em fila, publicação de cada um e o calendário de postagem. Retoma um lote parado. |
+
+Tudo de um canal fica em `~/canais/<canal>/`: `canal.md` (perfil, horários, conteúdo para crianças), `pauta.md`, `pesquisa/`, `lotes/<data>/` (produção), `videos/` (só os MP4 finais e capas, prontos para subir) e `historico.md` (todo vídeo já feito, com status, links e views, atualizado pelo `lote.mjs`).
+
+Requisitos: Node 18+ e ffmpeg/ffprobe. A pesquisa precisa de uma chave gratuita da YouTube Data API v3 (só leitura), salva em `pesquisa-tendencias/key.txt` ou em `YOUTUBE_API_KEY`. O passo a passo está na skill. O upload e o agendamento ainda são manuais, usando o `publicacao.md` e o `calendario.md`.
+
 ## Instalação
 
 **Claude Code:** copie a pasta da skill para `~/.claude/skills/`.
@@ -46,6 +60,7 @@ Os zips vão para `dist/`, um por skill. Para gerar só alguns, passe os nomes: 
 modelos/
   audio/free-voice/          SKILL.md
   video/<skill>/             SKILL.md + kit/ (engine, tools e exemplo pronto)
+  canal/<skill>/             SKILL.md + tools/ (scripts Node sem dependências)
 scripts/empacotar.py         gera dist/<skill>.zip
 ```
 

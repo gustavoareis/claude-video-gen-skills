@@ -304,13 +304,15 @@ function drawCaption(cap) {
 }
 
 // ---------- frame ----------
-function renderFrame(f) {
+// o (opcional, para capas): { legenda: false, cam: { pos, tgt, fov, roll } }
+function renderFrame(f, o = {}) {
   const S = STORY.frame(f);
+  if (o.cam) { S.cam = { ...S.cam, ...o.cam }; S.xfade = null; }
   og.clearRect(0, 0, W, H);
   if (S.xfade) { renderState(S.xfade.from); og.drawImage(renderer.domElement, 0, 0); og.globalAlpha = S.xfade.alpha; }
   renderState(S);
   og.drawImage(renderer.domElement, 0, 0); og.globalAlpha = 1;
-  drawCaption(S.caption);
+  if (o.legenda !== false && o.overlays !== false) drawCaption(S.caption);
   return out.toDataURL('image/jpeg', 0.95);
 }
 

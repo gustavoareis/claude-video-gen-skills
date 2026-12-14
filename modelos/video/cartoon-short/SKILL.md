@@ -31,6 +31,8 @@ Pergunte também a duração se não foi dita. Padrão: 20-30 s; 45-60 s é perm
 
 ## Etapa 2: 10 ideias de vídeo
 
+**Pauta do canal:** se existir uma pasta do canal (padrão `~/canais/<canal>/`) com `pauta.md`, que vem da skill `pesquisa-tendencias`, comece pelas ideias de prioridade alta dela que forem deste formato e complete as 10 com ideias novas. Use a duração-alvo e os padrões de gancho da síntese em `pesquisa/`.
+
 Dê exatamente 10 ideias numa resposta, numeradas, e peça para o usuário responder com um número (ou "mais"). Cada ideia tem:
 
 - **Título** (4-8 palavras, que dê curiosidade, ex.: "O Soldado Que Nunca Se Rendeu").
@@ -178,7 +180,11 @@ Reescreva a seção de música e a lista de cues no fim de `tools/audio.mjs` par
 
 - Rode `node tools/render.mjs frames "0-<TOTAL-1>"` com `run_in_background` no Bash, acompanhado por um loop de Monitor que reporta o progresso e pega erros ou o fim do processo. `RESUME=1` continua depois de uma interrupção.
 - Rode `node tools/finish.mjs "Título"`. Ele aplica um ganho linear até ~−14 LUFS mais um limitador de pico em −1 dBTP, codifica H.264 CRF 17 + AAC, roda a QA de congelamento/preto e loudness e grava `out/qa_sheet.jpg`. Olhe a folha. Trechos congelados ≥ 0,4 s ou frames pretos precisam de correção.
-- Entregue o MP4 com SendUserFile e poucas linhas sobre o que cada plano mostra. Ofereça ajustes ou a próxima ideia da lista.
+- Entregue o MP4 com SendUserFile e poucas linhas sobre o que cada plano mostra. Ofereça ajustes ou a próxima ideia da lista. Ofereça também a skill `publicacao` (título, descrição, hashtags e capa prontos para postar).
+
+## Modo lote (chamado pela skill `producao-em-serie`)
+
+Quando a `producao-em-serie` conduz, a ideia, o roteiro aprovado, a pasta do projeto (`<lote>/<id>-<slug>`) e a voz já vêm prontos: pule as Etapas 1-3 e a seção da free-voice (as narrações são pedidas em lote). Faça a Etapa 4 até a checagem de stills (4.7), incluindo o som da 4.8 (seção de música e cues do `tools/audio.mjs`), mas **não** renderize o vídeo completo nem rode `finish.mjs`. Quando a folha estiver boa, marque `"status": "stills-ok"` no `serie.json`; o render roda em fila pelo `lote.mjs`. A legenda continua obrigatória.
 
 ## Detalhes do motor (já no kit; mantenha se reconstruir)
 

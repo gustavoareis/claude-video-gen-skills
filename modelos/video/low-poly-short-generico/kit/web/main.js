@@ -87,13 +87,15 @@ async function loadFonts() {
 const out = document.createElement('canvas'); out.width = W; out.height = H; const og = out.getContext('2d');
 function shotAt(f) { const S = STORY.shots; for (let i = S.length - 1; i >= 0; i--) if (f >= S[i].a) return S[i]; return S[0]; }
 
-function renderFrame(f) {
+// o (opcional, para capas): { legenda: false, overlays: false, cam: { pos, tgt, fov, roll } }
+function renderFrame(f, o = {}) {
   const S = shotAt(f), lf = f - S.a;
   restore();
   for (const k in sets) sets[k].visible = k === S.set || (S.also || []).includes(k);
   if (S.act) S.act(f, lf, api);
   scene.updateMatrixWorld(true);
   const cam = S.cam(f, lf, api);                 // after act: a camera may follow an object (api.world)
+  if (o.cam) Object.assign(cam, o.cam);
   applyEnv(S.env || 'day', S.light || { c: cam.tgt, span: 10 });
   camera.position.set(...cam.pos); camera.up.set(0, 1, 0); camera.lookAt(new THREE.Vector3(...cam.tgt));
   if (cam.roll) camera.rotateZ(cam.roll);
@@ -101,9 +103,9 @@ function renderFrame(f) {
   renderer.render(scene, camera);
   og.clearRect(0, 0, W, H); og.drawImage(renderer.domElement, 0, 0);
   // overlays: shot items, then the word caption on top
-  const items = S.ov ? S.ov(f, lf, api) || [] : [];
+  const items = S.ov && o.overlays !== false ? S.ov(f, lf, api) || [] : [];
   for (const it of items) { if (!it) continue; const fn = O.DRAW[it.k]; if (!fn) throw new Error('unknown overlay ' + it.k); if (it.at) { const s = api.toScreen(it.at, it.dy || 0); if (s.behind) continue; it.x = s.x; it.y = s.y; } fn(og, it); }
-  if (STORY.captions !== false && !S.noCaption) { const wd = A.wordAt(f); if (wd && f < wd.b + 45) O.caption(og, { word: wd.cap, hl: wd.hl }); }
+  if (STORY.captions !== false && o.legenda !== false && !S.noCaption) { const wd = A.wordAt(f); if (wd && f < wd.b + 45) O.caption(og, { word: wd.cap, hl: wd.hl }); }
   if (S.post) S.post(og, f, lf, api);
   return out.toDataURL('image/jpeg', 0.94);
 }
