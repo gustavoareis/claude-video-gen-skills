@@ -5,16 +5,18 @@ Skills do Claude Code para tocar um canal dark no YouTube (e no TikTok) do come�
 ## Como as skills se encaixam
 
 ```
-canal-pesquisa  →  canal-producao  →  canal-publicacao
- (nicho, pauta)     (lote de vídeos)    (título, capa, YouTube)
-                          │
+                          ┌──────── relatório da semana ────────┐
+                          ↓                                     │
+canal-pesquisa  →  canal-producao  →  canal-publicacao  →  canal-painel
+ (nicho, pauta)    (lote de vídeos)   (título, capa,       (painel + relatório
+                          │          YouTube)              da semana)
              ┌────────────┼──────────────┐
        video-cartoon  video-low-poly  video-animado      ← montam cada vídeo
                           │
                          voz                              ← narração no Voice Studio
 ```
 
-Dá para usar qualquer uma sozinha ("faz um vídeo desenhado sobre X"); a `canal-producao` é quem junta tudo num lote.
+Dá para usar qualquer uma sozinha ("faz um vídeo desenhado sobre X"); a `canal-producao` é quem junta tudo num lote. O ciclo fecha na `canal-painel`: o relatório da semana mede que **molde de gancho** e que formato seguraram o público, e o próximo lote começa por ele.
 
 ## Skills
 
@@ -29,6 +31,7 @@ Todas ficam em [`skills/`](skills/). O prefixo diz a área: `video-` monta víde
 | [canal-pesquisa](skills/canal-pesquisa/SKILL.md) | Pesquisa de nicho e tendências com dados da YouTube Data API (views/dia, outliers, concorrentes, títulos, autocomplete) e a `pauta.md` priorizada. Transcreve os vídeos de referência que você salvar (`ganchos.mjs`) para comparar ritmo, gancho e fecho. |
 | [canal-producao](skills/canal-producao/SKILL.md) | Vários vídeos de uma vez: roteiros aprovados juntos, narrações no Voice Studio, render em fila (inclusive dos 4 modos da `video-animado`), QA automático de cada MP4, calendário, upload agendado no YouTube, histórico do canal e limpeza do disco. Retoma um lote parado. |
 | [canal-publicacao](skills/canal-publicacao/SKILL.md) | Título (com alternativas A/B), descrição, hashtags, tags, legenda do TikTok, comentário fixado e capa (vertical e horizontal, na cor da marca do canal). Valida os limites das plataformas, sobe e agenda no YouTube e puxa as métricas do YouTube Analytics. |
+| [canal-painel](skills/canal-painel/SKILL.md) | Painel HTML de todos os canais (`~/canais/painel.html`): o que postar hoje no TikTok, os próximos 14 dias, lotes em andamento com QA, moldes de gancho que seguram, melhores vídeos e os que morreram, pauta e disco. O relatório da semana (`semana.mjs`) atualiza views e Analytics e diz o que repetir no próximo lote; pode rodar sozinho pelo Agendador de Tarefas do Windows. |
 
 ## Estrutura do repositório
 
@@ -41,6 +44,7 @@ skills/
   canal-pesquisa/      SKILL.md + tools/ (yt.mjs, ganchos.mjs)
   canal-producao/      SKILL.md + tools/lote.mjs
   canal-publicacao/    SKILL.md + tools/ (capa.mjs, validar.mjs, youtube.mjs)
+  canal-painel/        SKILL.md + tools/ (semana.mjs, painel.mjs, dados.mjs)
 ```
 
 Cada pasta com um `SKILL.md` é uma skill. Dentro de cada uma, o `SKILL.md` é o guia que o Claude segue; `tools/`, `kit/` e `scripts/` são o código que ele roda. Chaves, cliente OAuth e tokens nunca vão para o git (veja o `.gitignore`).
@@ -71,6 +75,7 @@ $s = "$HOME\.claude\skills"; foreach ($n in 'free-voice','cartoon-short','low-po
 
 | Pasta | O que tem |
 |---|---|
-| `~/canais/<canal>/` | tudo de um canal: `canal.md` (perfil, voz, horários), `pauta.md`, `pesquisa/`, `lotes/<data>/` (produção), `videos/` (MP4 finais e capas), `historico.md`, `marca/` (logo e cores) e, com a `video-animado`, `mascote/`, `desenhados/`, `3d/`, `estilos/` |
+| `~/canais/painel.html` | o painel de todos os canais (skill `canal-painel`); abra no navegador |
+| `~/canais/<canal>/` | tudo de um canal: `canal.md` (perfil, voz, horários), `pauta.md`, `pesquisa/` (inclusive os relatórios da semana), `lotes/<data>/` (produção), `videos/` (MP4 finais e capas), `historico.md`, `marca/` (logo e cores) e, com a `video-animado`, `mascote/`, `desenhados/`, `3d/`, `estilos/` |
 | `~/Documents/Mascote/` | pasta de trabalho da `video-animado` fora de um canal (`MASCOTE_PASTA` troca) |
 | `~/.video-skills/` | ferramentas instaladas pela `video-animado`: Python com o Whisper, Playwright, motor 3D, chaves de imagem (`.env`) |

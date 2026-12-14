@@ -27,11 +27,15 @@
 // comando de render muda com o estilo), com MASCOTE_PASTA = a pasta do canal. O final é copiado para
 // <id>-<slug>/out/<id>-<slug>.mp4 e daí em diante (qa, publicação, envio, histórico) é igual.
 // Opções: --animados <pasta da skill video-animado> e --py <python do ~/.video-skills> se não forem achados sozinhos.
+// Molde do gancho: "molde": "<id>" em cada vídeo (lista em moldes.mjs: pergunta, numero, e-se, erro-comum, segredo,
+// contraste, historia, afirmacao). Vai para o histórico com a 1ª frase; sem ele, é adivinhado pela frase.
+// Depois de status, postado, enviar, calendario e historico, o painel dos canais (skill canal-painel) é refeito.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
+import { MOLDES, moldeDaFrase, primeiraFrase } from './moldes.mjs';
 
 const [cmd, arq, ...resto] = process.argv.slice(2);
 const opts = {}, pos = [];
@@ -377,6 +381,17 @@ function calendario() {
 // ---------- histórico do canal ----------
 const canalDe = (lote) => (path.basename(path.dirname(lote)) === 'lotes' ? path.dirname(path.dirname(lote)) : null);
 const lerJSON = (f, def) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return def; } };
+// 1ª frase falada do vídeo: roteiro do kit (work/script.txt) ou o do modo da video-animado
+function ganchoDe(v) {
+  const ler = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
+  const txt = ler(path.join(dir(v), 'work', 'script.txt'));
+  if (txt) return primeiraFrase(txt.split('\n').filter((l) => l.trim() && !l.startsWith('#')).join(' '));
+  const pr = projeto(v); if (!pr) return '';
+  const sj = lerJSON(path.join(pr, 'voice', 'script.json'), null), lj = lerJSON(path.join(pr, 'lines.json'), null), rj = lerJSON(path.join(pr, 'roteiro.json'), null);
+  const t = sj?.lines?.[0]?.text || (Array.isArray(lj) ? lj[0]?.legenda || lj[0]?.text : null) || rj?.falas?.[0]?.texto || ler(path.join(pr, 'roteiro.txt'));
+  return t ? primeiraFrase(t) : '';
+}
+
 function copiar(de, para) { // copia só se mudou
   if (!fs.existsSync(de)) return false;
   if (fs.existsSync(para)) { const a = fs.statSync(de), b = fs.statSync(para); if (a.size === b.size && b.mtimeMs >= a.mtimeMs) return true; }
@@ -395,6 +410,10 @@ function sincronizar() {
     if (v.postado) e.postado = v.postado; else if (e.postado) v.postado = e.postado;
     Object.assign(e, { lote: nomeLote, id: v.id, slug: v.slug, titulo: pub?.titulo || v.titulo || v.slug, formato: formato(v), status: estado(v),
       agendamento: v.agendamento || pub?.agendamento || null, projeto: path.relative(canal, dir(v)).replace(/\\/g, '/') });
+    const g = ganchoDe(v); if (g) e.gancho = g;
+    if (v.molde && !MOLDES[v.molde]) console.log(`${v.id}: molde "${v.molde}" não existe (use um de: ${Object.keys(MOLDES).join(', ')}); vai pelo automático`);
+    if (v.molde && MOLDES[v.molde]) { e.molde = v.molde; delete e.moldeAuto; }
+    else { const m = moldeDaFrase(e.gancho); if (m) { e.molde = m; e.moldeAuto = true; } }
     const m = mp4(v);
     if (m) {
       const vd = path.join(canal, 'videos'), base = `${nomeLote}_${v.id}-${v.slug}`; fs.mkdirSync(vd, { recursive: true });
@@ -417,12 +436,12 @@ function historicoMd(h, canal) {
   const linhas = h.videos.map((e) => {
     const yt = e.postado?.youtube ? `[YT](${e.postado.youtube})` : '', tt = e.postado?.tiktok ? `[TT](${e.postado.tiktok})` : '';
     const mt = e.metricas?.youtube, ya = e.metricas?.youtubeAnalytics;
-    return `| ${dt(e.postado?.data || e.agendamento?.youtube)} | ${e.lote} #${e.id} | ${String(e.titulo).replace(/\|/g, '/')} | ${e.formato || '—'} | ${e.status} | ${[yt, tt].filter(Boolean).join(' ') || '—'} | ${mt ? `${fmt(mt.views)} (${fmt(mt.viewsDia)}/dia, ${dt(mt.em)})` : '—'}${ya?.assistidoPct != null ? ` · ${Math.round(ya.assistidoPct)} % assistido` : ''} | ${e.arquivo ? `[mp4](${e.arquivo})` : '—'} |`;
+    return `| ${dt(e.postado?.data || e.agendamento?.youtube)} | ${e.lote} #${e.id} | ${String(e.titulo).replace(/\|/g, '/')} | ${e.formato || '—'} | ${e.molde ? MOLDES[e.molde]?.nome || e.molde : '—'}${e.moldeAuto ? '*' : ''} | ${e.status} | ${[yt, tt].filter(Boolean).join(' ') || '—'} | ${mt ? `${fmt(mt.views)} (${fmt(mt.viewsDia)}/dia, ${dt(mt.em)})` : '—'}${ya?.assistidoPct != null ? ` · ${Math.round(ya.assistidoPct)} % assistido` : ''} | ${e.arquivo ? `[mp4](${e.arquivo})` : '—'} |`;
   });
   const comViews = h.videos.filter((e) => e.metricas?.youtube?.viewsDia != null).sort((a, b) => b.metricas.youtube.viewsDia - a.metricas.youtube.viewsDia);
   return [`# Histórico — ${nome}`, '', `${h.videos.length} vídeo(s): ${n('postado')} no ar, ${n('agendado')} agendado(s), ${n('publicacao-ok') + n('pronto') + n('enviado-privado')} pronto(s) para postar, ${h.videos.length - n('postado') - n('agendado') - n('publicacao-ok') - n('pronto') - n('enviado-privado')} em produção. Atualizado em ${new Date().toLocaleString('pt-BR')}.`, '',
     'Gerado pelo lote.mjs (não edite à mão). Data = publicação, ou agendamento se ainda não foi ao ar. Views: `yt.mjs meus <canal>`; % assistido: `youtube.mjs metricas <canal>`.', '',
-    '| Data | Lote | Título | Formato | Status | Links | Views YT | Arquivo |', '|---|---|---|---|---|---|---|---|', ...linhas,
+    '| Data | Lote | Título | Formato | Molde do gancho | Status | Links | Views YT | Arquivo |', '|---|---|---|---|---|---|---|---|---|', ...linhas, '', '\\* molde adivinhado pela 1ª frase (ponha "molde" no serie.json para fixar).',
     ...(comViews.length ? ['', '## Melhores por views/dia', '', ...comViews.slice(0, 5).map((e, i) => `${i + 1}. ${e.titulo} — ${fmt(e.metricas.youtube.viewsDia)}/dia (${e.formato})`)] : []), ''].join('\n');
 }
 
@@ -519,6 +538,15 @@ function limpar() {
   else console.log(opts.apagar ? `Apagado: ${mb(total)} de ${n} vídeo(s). Roteiro, voz, story.js, publicacao/ e o MP4 ficaram.` : `${n} vídeo(s), ${mb(total)} a liberar. Nada foi apagado: rode de novo com --apagar.`);
 }
 
+// painel de todos os canais (skill canal-painel), refeito em silêncio depois dos comandos que mudam o calendário
+function atualizarPainel() {
+  const canal = cmd === 'historico' ? path.resolve(arq) : LOTE && canalDe(LOTE);
+  const painel = path.resolve(AQUI, '../../canal-painel/tools/painel.mjs');
+  if (!canal || !fs.existsSync(painel) || process.env.SEM_PAINEL) return; // SEM_PAINEL: quem chamou refaz o painel no fim
+  spawnSync(process.execPath, [painel, path.dirname(canal), '--quieto'], { stdio: 'ignore', timeout: 60000 });
+}
+
 const cmds = { status, vozes, narrar, timing, render, qa, calendario, postado, enviar, limpar, historico };
 if (!cmds[cmd]) { console.log('Comando desconhecido: ' + cmd); process.exit(1); }
-cmds[cmd]();
+await cmds[cmd]();
+if (['status', 'postado', 'enviar', 'calendario', 'historico'].includes(cmd)) atualizarPainel();

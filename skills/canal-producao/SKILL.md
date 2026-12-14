@@ -39,10 +39,12 @@ lotes/<AAAA-MM-DD>/
   "canal": "Nome do canal",
   "criado": "2026-12-14",
   "videos": [
-    { "id": "01", "slug": "geladeira-francesa", "skill": "video-low-poly", "titulo": "A geladeira que fala francês", "pauta": 3, "status": "ideia" }
+    { "id": "01", "slug": "geladeira-francesa", "skill": "video-low-poly", "titulo": "A geladeira que fala francês", "pauta": 3, "molde": "erro-comum", "status": "ideia" }
   ]
 }
 ```
+
+**`molde`** = o tipo do gancho (1ª frase falada), um destes: `pergunta`, `numero` (número exato), `e-se`, `erro-comum` (a maioria erra), `segredo` (ninguém te conta), `contraste` (parece X, mas é Y), `historia` (história real), `afirmacao` (fato absurdo). Lista e exemplos em `tools/moldes.mjs`. Você escolhe no passo 2; o `lote.mjs` grava o molde e a 1ª frase no histórico, e o relatório da semana (skill `canal-painel`) compara os moldes pela retenção. Sem o campo, o molde é adivinhado pela frase.
 
 **Vídeos da skill `video-animado`** (desenhado, estilos de cinema, 3D, avatarzinho; inclusive vídeo longo 16:9): `"skill": "video-animado"`, `"modo": "desenhado|estilos|3d|avatarzinho"` e `"projeto"` = a pasta do projeto do modo (relativa ao lote ou absoluta; com `MASCOTE_PASTA` = pasta do canal ela fica em `desenhados/`, `estilos/`, `3d/` ou `reels/` do canal). O `narrar` e o `render` do lote chamam os scripts do próprio modo (com `MASCOTE_PASTA` = a pasta do canal) e copiam o final para `<id>-<slug>/out/<id>-<slug>.mp4`; daí em diante QA, publicação, calendário, envio e histórico são iguais. Campos opcionais: `"voz"` e `"estiloVoz"` (senão os do `canal.md`), `"formatos": "9:16,16:9"` (desenhado em mais de um formato). **Estilos de cinema** não têm um comando de render fixo (fps e grão mudam com o estilo): grave no vídeo `"render": ["<comando 1>", "<comando 2>"]` (os do `estilos/MODO.md`, passo 4, rodados na pasta do projeto) e `"final": "<caminho do mp4, relativo ao projeto>"`; o mesmo par serve para qualquer modo fora do padrão.
 
@@ -68,6 +70,8 @@ Ache a pasta desta skill (`find / -name SKILL.md -path "*canal-producao*" 2>/dev
 - `node <skill>/tools/lote.mjs limpar <serie.json | pastaDoCanal> [--apagar] [--incluir-agendados]`: libera disco dos vídeos que **já estão no ar** e cujo MP4 final está guardado (mesmo tamanho) em `<canal>/videos/`: apaga `frames/`, `stills/`, `node_modules/` e os áudios intermediários de `out/`. Mantém roteiro, `voice.wav`, `story.js`, `publicacao/` e o MP4, então dá para renderizar de novo (rodando o `setup.mjs` do kit para reinstalar o Playwright). Sem `--apagar` só mostra o que sairia e quanto libera.
 - `node <skill>/tools/lote.mjs historico <pastaDoCanal>`: refaz o histórico a partir de todos os `lotes/*/serie.json` (use na primeira vez, depois de apagar/mover lotes, ou para atualizar as views no `historico.md`).
 
+Depois de `status`, `postado`, `enviar`, `calendario` e `historico`, o `lote.mjs` refaz em silêncio o painel de todos os canais (`~/canais/painel.html`, skill `canal-painel`), se ela estiver instalada ao lado.
+
 ### Histórico do canal
 
 Todo comando acima também atualiza `<canal>/historico.json` e `historico.md`: um registro por vídeo já feito (lote, título, formato, status, data de agendamento ou publicação, links do YouTube e do TikTok, views) e copia o MP4 final e a capa principal para `<canal>/videos/`, só quando mudaram. É o lugar para achar qualquer vídeo antigo e para subir os arquivos: as pastas dos lotes são de produção (pesadas, com frames) e podem ser limpas depois de postar sem perder o histórico. As views vêm da skill `canal-pesquisa` (`yt.mjs meus <canal>`), que lê os links do histórico. Não edite o `historico.md` à mão; correções vão no `serie.json` e rodam de novo.
@@ -84,11 +88,13 @@ Leia `canal.md` e `pauta.md` (se não existirem, ofereça rodar a `canal-pesquis
 - **Quantos vídeos** (padrão: uma semana na frequência do `canal.md`, ex.: 7).
 - **Quando começa** a postagem e se mantém os horários do `canal.md`.
 
+**Relatório da semana:** se existe `pesquisa/*-semana.md` (skill `canal-painel`), leia o mais recente e siga a seção "Para o próximo lote": repita os moldes de gancho que seguram, evite o que perde gente, ponha 1 ou 2 vídeos num molde ainda sem dados e prefira o formato que o algoritmo mais empurrou. Se o relatório tem mais de 10 dias e o canal tem vídeos no ar, rode antes `node <canal-painel>/tools/semana.mjs <canal>` (1 a 3 min). Pendências dele (TikTok atrasado, QA falhando, lote parado) você menciona em uma linha antes de começar.
+
 Escolha as ideias (prioridade alta primeiro, variando tema e formato), crie `lotes/<hoje>/serie.json` e marque essas ideias na `pauta.md` como "em produção (lote <data>)".
 
 ### 2. Roteiros (uma aprovação)
 
-Escreva todos os roteiros seguindo a Etapa 3 da skill de cada formato (duração do formato ou a duração-alvo da pesquisa). Mostre tudo numa resposta: para cada vídeo, título, roteiro num bloco, palavras e duração estimada. Pergunte se aprova ou o que mudar (o usuário pode citar pelo número). Ajuste só os pedidos.
+Escreva todos os roteiros seguindo a Etapa 3 da skill de cada formato (duração do formato ou a duração-alvo da pesquisa). Escolha o **molde do gancho** de cada um (pela recomendação do relatório da semana, se houver) e grave em `"molde"` no `serie.json`. Variedade: no máximo 2 vídeos com o mesmo molde a cada 7, a não ser que o relatório mostre um molde muito acima dos outros (aí até 3), e a 1ª frase precisa mesmo ser daquele tipo. Mostre tudo numa resposta: para cada vídeo, título, molde, roteiro num bloco, palavras e duração estimada. Pergunte se aprova ou o que mudar (o usuário pode citar pelo número). Ajuste só os pedidos.
 
 ### 3. Projetos + narrações (Voice Studio, sem o usuário)
 
@@ -130,4 +136,4 @@ Siga a skill `canal-publicacao` em **modo lote** para cada vídeo pronto (vídeo
 
 Os links do YouTube já entram pelo `enviar`. Quando o usuário postar no TikTok (ou colar links), rode `lote.mjs postado <serie.json> <id> --tt <url>` e marque na `pauta.md` como "publicado". Rode `lote.mjs enviar <serie.json>` de novo depois que os vídeos forem ao ar, para publicar os comentários pendentes.
 
-Uma semana depois (ou antes do próximo lote): `youtube.mjs metricas <canal>` (skill `canal-publicacao`: retenção, % assistido, views engajadas, feed de Shorts, CTR) + `lote.mjs historico <canal>`, e use os ganchos e formatos que seguraram melhor no planejamento do próximo lote. Depois, `lote.mjs limpar <canal>` (mostra o que sairia) e `--apagar` para liberar o disco dos vídeos já no ar.
+Uma semana depois (ou antes do próximo lote): `semana.mjs <canal>` da skill `canal-painel`. Ele atualiza views e Analytics (retenção, % assistido, feed de Shorts), refaz o histórico e grava o relatório com os moldes de gancho e formatos que seguraram melhor, que o passo 1 do próximo lote lê. Se o usuário quiser que isso rode sozinho toda semana, a `canal-painel` cria a tarefa no Agendador do Windows. Depois, `lote.mjs limpar <canal>` (mostra o que sairia) e `--apagar` para liberar o disco dos vídeos já no ar.

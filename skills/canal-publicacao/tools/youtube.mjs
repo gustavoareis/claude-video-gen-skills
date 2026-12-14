@@ -260,7 +260,12 @@ const fmt = (n) => (n == null ? '—' : n >= 1e6 ? (n / 1e6).toFixed(1).replace(
 const pct = (x) => (x == null ? '—' : `${Math.round(x)} %`);
 const cel = (s) => String(s ?? '').replace(/\|/g, '/').replace(/\s+/g, ' ').trim();
 
+// nomes dos moldes de gancho (canal-producao/tools/moldes.mjs); sem a skill ao lado, mostra o id
+const MOLDES = await import(new URL('../../canal-producao/tools/moldes.mjs', import.meta.url)).then((m) => m.MOLDES).catch(() => ({}));
+const nomeMolde = (id) => MOLDES[id]?.nome || id || '—';
+
 function gancho(canal, e) { // 1ª frase falada do roteiro
+  if (e.gancho) return e.gancho; // o lote.mjs já grava no histórico (inclusive dos vídeos da video-animado)
   try {
     const t = fs.readFileSync(path.join(canal, e.projeto, 'work', 'script.txt'), 'utf8').split('\n').filter((l) => l.trim() && !l.startsWith('#')).join(' ');
     return (/^(.{10,140}?[.!?…])(\s|$)/.exec(t)?.[1] || t.slice(0, 120)).trim();
@@ -323,15 +328,17 @@ async function metricas() {
       retencao3sPct: m.retencao3s ?? null, retencaoMeioPct: m.retencaoMeio ?? null, retencaoFimPct: m.retencaoFim ?? null, retencaoRelativa: m.retencaoRelativa ?? null,
     };
     e.metricas = { ...(e.metricas || {}), youtubeAnalytics: reg };
-    linhas.push({ e, m: reg, gancho: gancho(canal, e), capa: lerJSON(path.join(canal, e.projeto || '', 'publicacao', 'publicacao.json'), {})?.capa?.texto || '' });
+    linhas.push({ e, m: reg, gancho: gancho(canal, e), molde: e.molde || null, capa: lerJSON(path.join(canal, e.projeto || '', 'publicacao', 'publicacao.json'), {})?.capa?.texto || '' });
   }
   fs.writeFileSync(fh, JSON.stringify(h, null, 1) + '\n');
   linhas.sort((a, b) => (b.m.assistidoPct ?? -1) - (a.m.assistidoPct ?? -1));
   const medPct = mediana(linhas.map((l) => l.m.assistidoPct)), medEng = mediana(linhas.map((l) => l.m.viewsEngajadasDia));
   const formatos = {};
   for (const l of linhas) (formatos[l.e.formato || '—'] ||= []).push(l);
-  const tab = (ls) => ['| Título | Gancho (1ª frase) | Capa | Views eng./dia | % assistido | Ret. 3 s | Ret. fim | Feed Shorts | CTR | Inscr. |', '|---|---|---|---|---|---|---|---|---|---|',
-    ...ls.map((l) => `| ${cel(l.e.titulo)} | ${cel(l.gancho)} | ${cel(l.capa)} | ${fmt(l.m.viewsEngajadasDia)} | ${pct(l.m.assistidoPct)} | ${pct(l.m.retencao3sPct)} | ${pct(l.m.retencaoFimPct)} | ${pct(l.m.feedShortsPct)} | ${l.m.ctrPct == null ? '—' : l.m.ctrPct.toFixed(1).replace('.', ',') + ' %'} | ${l.m.inscritos ?? '—'} |`)].join('\n');
+  const moldes = {};
+  for (const l of linhas) if (l.molde) (moldes[l.molde] ||= []).push(l);
+  const tab = (ls) => ['| Título | Gancho (1ª frase) | Molde | Capa | Views eng./dia | % assistido | Ret. 3 s | Ret. fim | Feed Shorts | CTR | Inscr. |', '|---|---|---|---|---|---|---|---|---|---|---|',
+    ...ls.map((l) => `| ${cel(l.e.titulo)} | ${cel(l.gancho)} | ${cel(nomeMolde(l.molde))} | ${cel(l.capa)} | ${fmt(l.m.viewsEngajadasDia)} | ${pct(l.m.assistidoPct)} | ${pct(l.m.retencao3sPct)} | ${pct(l.m.retencaoFimPct)} | ${pct(l.m.feedShortsPct)} | ${l.m.ctrPct == null ? '—' : l.m.ctrPct.toFixed(1).replace('.', ',') + ' %'} | ${l.m.inscritos ?? '—'} |`)].join('\n');
   const n = linhas.length;
   const md = [`# Métricas do canal (YouTube Analytics) — ${path.basename(canal)}`, '',
     `Gerado em ${new Date().toLocaleString('pt-BR')} · período ${inicio} a ${fim} · ${n} vídeo(s). O Analytics atrasa ~2-3 dias: vídeos de ontem aparecem zerados.`, '',
@@ -343,6 +350,10 @@ async function metricas() {
     '- "Deslizou para o próximo" (viewed vs. swiped away) só existe no YouTube Studio, não na API.', '',
     '## Todos os vídeos (do mais ao menos assistido em %)', '', tab(linhas), '',
     '## Por formato (medianas)', '', ...Object.entries(formatos).map(([f, ls]) => `- ${f}: ${pct(mediana(ls.map((l) => l.m.assistidoPct)))} assistido, ${pct(mediana(ls.map((l) => l.m.retencao3sPct)))} em ~3 s, ${fmt(mediana(ls.map((l) => l.m.viewsEngajadasDia)))} views eng./dia (${ls.length} vídeo(s))`), '',
+    '## Por molde de gancho (medianas, do que mais segura em ~3 s)', '',
+    ...(Object.keys(moldes).length ? Object.entries(moldes).sort(([, a], [, b]) => (mediana(b.map((l) => l.m.retencao3sPct)) ?? -1) - (mediana(a.map((l) => l.m.retencao3sPct)) ?? -1))
+      .map(([id, ls]) => `- ${nomeMolde(id)}: ${pct(mediana(ls.map((l) => l.m.retencao3sPct)))} em ~3 s, ${pct(mediana(ls.map((l) => l.m.assistidoPct)))} assistido, ${fmt(mediana(ls.map((l) => l.m.viewsEngajadasDia)))} views eng./dia (${ls.length} vídeo(s)${ls.length < 2 ? ', pouco para concluir' : ''})`)
+      : ['Sem molde no histórico: rode "lote.mjs historico <canal>" (skill canal-producao).']), '',
     `## Ganchos que seguram (acima da mediana de % assistido, ${pct(medPct)})`, '',
     ...(n < 3 ? ['Poucos vídeos para comparar (mínimo 3).'] : linhas.filter((l) => l.m.assistidoPct != null && l.m.assistidoPct > medPct).map((l) => `- "${cel(l.gancho)}" — ${pct(l.m.assistidoPct)} (${cel(l.e.titulo)})`)), '',
     `## Ganchos que perdem gente (abaixo da mediana)`, '',
@@ -351,7 +362,7 @@ async function metricas() {
   const saida = path.join(canal, 'pesquisa', `${hoje()}-metricas`);
   fs.mkdirSync(path.dirname(saida), { recursive: true });
   fs.writeFileSync(saida + '.md', md);
-  fs.writeFileSync(saida + '.json', JSON.stringify({ comando: 'metricas', inicio, fim, ctrDisponivel: ctrOk, videos: linhas.map((l) => ({ chave: l.e.chave, titulo: l.e.titulo, formato: l.e.formato, gancho: l.gancho, capa: l.capa, ...l.m })) }, null, 1));
+  fs.writeFileSync(saida + '.json', JSON.stringify({ comando: 'metricas', inicio, fim, ctrDisponivel: ctrOk, videos: linhas.map((l) => ({ chave: l.e.chave, titulo: l.e.titulo, formato: l.e.formato, gancho: l.gancho, molde: l.molde, capa: l.capa, ...l.m })) }, null, 1));
   console.log(md);
   console.log(`Salvo em ${saida}.md e .json`);
 }
