@@ -24,6 +24,8 @@ Fecha o ciclo **postou → mediu → o próximo lote fica melhor** sem o usuári
 
 **Quando rodar em modo `-p` pelo app** (o pedido termina com "Regras desta execução"): siga as regras do pedido acima das da skill que for usar; no lugar de cada pergunta ao usuário, escolha a opção mais segura e anote a pergunta e a escolha em `pendencias.md`.
 
+**Atalho na área de trabalho**: `node <skill>/tools/atalho.mjs [<pastaDosCanais>]` cria "Central dos Canais" na área de trabalho (Windows: `.lnk` com o ícone do app, que roda o node numa janela minimizada, e fechar essa janela fecha o app; Mac: `.command`; Linux: `.desktop`). Rode a cópia instalada em `~/.claude/skills/`, porque o atalho aponta para a pasta de onde o script rodou. `--remover` apaga o atalho. Quando o usuário pedir o atalho, rode você mesmo, se estiver no PC dele.
+
 Configuração opcional em `<pastaDosCanais>/.painel/config.json`: `{"porta": 3901, "limiteUploads": 6, "claude": "claude", "voiceStudio": "http://127.0.0.1:3900"}`.
 
 **Receita (AdSense)**: o `diario` pede a receita estimada à YouTube Analytics API. Precisa da permissão `yt-analytics-monetary.readonly`, que entrou no login depois: canais conectados antes aparecem como "sem receita" até o usuário clicar em "Reconectar (ver receita)". Canal ainda não monetizado também fica sem receita. Os números do Analytics fecham com 2 a 3 dias de atraso.
@@ -34,7 +36,7 @@ Ache a pasta desta skill (`find / -name SKILL.md -path "*canal-painel*" 2>/dev/n
 
 - `node <skill>/tools/semana.mjs [<pastaDosCanais | pastaDoCanal>] [--sem-rede] [--dias 90]`: padrão `~/canais`, todos os canais. Para cada um: `lote.mjs historico` → `yt.mjs meus` (views; precisa da chave da `canal-pesquisa`) → `youtube.mjs metricas` (retenção e % assistido) e `youtube.mjs diario` (série diária do canal para o app), os dois só se o canal tem login em `.youtube/token.json` → grava `pesquisa/<data>-semana.md` e `.json`. No fim, refaz o painel. Falta de chave, login ou internet vira aviso no relatório, sem parar. `--sem-rede` usa só os números já salvos.
 - `node <skill>/tools/painel.mjs [<pastaDosCanais>] [--abrir]`: grava `~/canais/painel.html` (uma página, sem servidor; as capas vêm de `<canal>/videos/`). O `lote.mjs` refaz o painel sozinho depois de `status`, `postado`, `enviar`, `calendario` e `historico`, então ele quase sempre está em dia.
-- `tools/app.mjs` + `app/` (index.html, app.js, app.css): a Central dos Canais, acima.
+- `tools/app.mjs` + `app/` (index.html, app.js, app.css, ícone): a Central dos Canais, acima. `tools/atalho.mjs`: o atalho dela na área de trabalho.
 - `tools/dados.mjs`: a leitura e as contas que o app, o relatório e o painel usam (moldes, formatos, vídeos que morreram, pendências, disco).
 
 ## Moldes de gancho

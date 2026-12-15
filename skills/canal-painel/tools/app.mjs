@@ -448,7 +448,7 @@ const servidor = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': TIPOS['.html'], 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "default-src 'self'; img-src 'self' https://i.ytimg.com https://yt3.ggpht.com https://yt3.googleusercontent.com data:; media-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'" });
       return res.end(html);
     }
-    if (/^\/(app\.js|app\.css)$/.test(url.pathname)) return servirArquivo(req, res, path.join(UI, url.pathname.slice(1)));
+    if (/^\/(app\.js|app\.css|icone\.png)$/.test(url.pathname)) return servirArquivo(req, res, path.join(UI, url.pathname.slice(1)));
     if (url.pathname === '/arquivo') { // capas, MP4: só dentro da pasta dos canais
       if (url.searchParams.get('k') !== CODIGO) throw new Erro('Código da sessão inválido: recarregue a página', 403);
       const f = path.resolve(RAIZ, url.searchParams.get('f') || '');

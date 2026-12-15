@@ -44,7 +44,7 @@ skills/
   canal-pesquisa/      SKILL.md + tools/ (yt.mjs, ganchos.mjs)
   canal-producao/      SKILL.md + tools/lote.mjs
   canal-publicacao/    SKILL.md + tools/ (capa.mjs, validar.mjs, youtube.mjs)
-  canal-painel/        SKILL.md + tools/ (app.mjs, semana.mjs, painel.mjs, dados.mjs) + app/ (interface da Central)
+  canal-painel/        SKILL.md + tools/ (app.mjs, atalho.mjs, semana.mjs, painel.mjs, dados.mjs) + app/ (interface da Central)
 ```
 
 Cada pasta com um `SKILL.md` é uma skill. Dentro de cada uma, o `SKILL.md` é o guia que o Claude segue; `tools/`, `kit/` e `scripts/` são o código que ele roda. Chaves, cliente OAuth e tokens nunca vão para o git (veja o `.gitignore`).
@@ -79,7 +79,13 @@ Em vez de pedir tudo no chat, dá para clicar. Depois de instalar as skills:
 node $HOME\.claude\skills\canal-painel\tools\app.mjs
 ```
 
-Abre `http://127.0.0.1:3901` no navegador (só neste PC; feche com Ctrl+C no terminal). O caminho de um lote: **Canais** (perfil, voz, conectar o YouTube) → **Ideias** (caçar e pôr na pauta) → **Produção** → "+ Novo lote" (o Claude escreve os roteiros e para) → **Revisar roteiros** (editar e aprovar) → "Continuar com Claude" (voz, render, QA, título e capa) → **Fila de upload** (conferir o SEO e clicar em Subir) → **Painel** (números e receita). Os botões que pedem criatividade rodam o Claude Code sozinho (`claude -p`), então ele precisa estar instalado e no PATH; sem ele, o app mostra o pedido pronto para colar. Para a receita do AdSense aparecer, reconecte o YouTube de cada canal uma vez pelo app (a permissão de receita é nova).
+Abre `http://127.0.0.1:3901` no navegador (só neste PC; feche com Ctrl+C no terminal). Para abrir com dois cliques, crie uma vez o atalho **Central dos Canais** na área de trabalho:
+
+```powershell
+node $HOME\.claude\skills\canal-painel\tools\atalho.mjs
+```
+
+O atalho deixa uma janela do Node minimizada na barra de tarefas enquanto o app roda: fechar essa janela fecha o app. Se os canais não estão em `~\canais`, passe a pasta no fim do comando (vale para os dois). O caminho de um lote: **Canais** (perfil, voz, conectar o YouTube) → **Ideias** (caçar e pôr na pauta) → **Produção** → "+ Novo lote" (o Claude escreve os roteiros e para) → **Revisar roteiros** (editar e aprovar) → "Continuar com Claude" (voz, render, QA, título e capa) → **Fila de upload** (conferir o SEO e clicar em Subir) → **Painel** (números e receita). Os botões que pedem criatividade rodam o Claude Code sozinho (`claude -p`), então ele precisa estar instalado e no PATH; sem ele, o app mostra o pedido pronto para colar. Para a receita do AdSense aparecer, reconecte o YouTube de cada canal uma vez pelo app (a permissão de receita é nova).
 
 ## Onde ficam os seus dados (fora do repositório)
 
