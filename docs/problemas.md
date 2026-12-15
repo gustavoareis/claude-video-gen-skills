@@ -8,7 +8,7 @@ node $HOME\.claude\skills\canal-painel\tools\verificar.mjs
 
 | Sintoma | Causa provável | O que fazer |
 |---|---|---|
-| O Claude parece usar uma versão antiga das skills | as skills em `~/.claude/skills` são cópias, não links | rode `.\instalar.ps1` de novo; o verificador mostra "Skills ligadas ao repositório" |
+| O Claude parece usar uma versão antiga das skills | as skills em `~/.claude/skills` são cópias, não links | rode `.\instalar.ps1` (ou `bash instalar.sh`) de novo; o verificador mostra "Skills ligadas ao repositório" |
 | "Voice Studio fechado" / narração para com código 4 | o app de voz não está aberto | abra o Voice Studio e clique em **Produzir** de novo (ou rode o `narrar` de novo) |
 | "Falta a voz" | o `canal.md` não tem `- Voz (Voice Studio): <id>` | **Canais → Editar perfil** e escolha a voz (com o Voice Studio aberto) |
 | Produção automática: vídeo "parou" na montagem | o Claude não conseguiu chegar às cenas aprovadas | passe o mouse em "parou" para ver o motivo, leia o `pendencias.md` do lote e o log da tarefa em **Tarefas**; resolva e clique em **Produzir** |
@@ -25,6 +25,8 @@ node $HOME\.claude\skills\canal-painel\tools\verificar.mjs
 | Render lento ou "playwright não encontrado" | o Playwright não foi instalado na pasta dos canais | `cd $HOME\canais; npm i playwright; npx playwright install chromium-headless-shell` |
 | "AVISO: 2 vídeo(s) por dia, mas só 1 horário(s)" no calendário | a frequência do `canal.md` pede mais vídeos por dia do que horários | ponha um horário por vídeo em **Horários** (ex.: `12:00, 18:00`); até lá, o calendário usa um vídeo por horário e nunca repete a hora |
 | Tarefa do Claude termina com "Recusado: enviar" (código 5) | o Claude pelo app tentou subir ou marcar postado, o que é travado de propósito | nada a corrigir: suba pelo botão **Subir** |
+| "A cota do Google de hoje está em ... unidades" ao subir | pesquisa e envios do dia já gastaram a cota do projeto (10.000 unidades; cada vídeo com capa ~1.650) | suba menos vídeos agora ou espere zerar (a hora aparece no aviso); peça mais cota no formulário da auditoria |
+| Vídeo "parou" e o `pendencias.md` diz "O Claude tentou e não teve permissão" | pelo app o Claude só pode rodar comandos de uma lista (node, python, ffmpeg...); o comando listado ficou de fora | se o comando era necessário, rode você mesmo (ou peça pelo chat do Claude Code) e clique em **Produzir** de novo |
 | Disco cheio | frames dos vídeos já postados | `lote.mjs limpar <canal>` e depois `--apagar` (veja [como-usar.md](como-usar.md)) |
 
 ## Onde olhar

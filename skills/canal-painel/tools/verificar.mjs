@@ -22,6 +22,7 @@ const tem = (cmd) => spawnSync(WIN ? 'where' : 'which', [cmd], { encoding: 'utf8
 const versao = (cmd, a = ['-version']) => { const r = spawnSync(cmd, a, { encoding: 'utf8' }); return r.status === 0 ? (r.stdout || r.stderr).split('\n')[0].trim() : null; };
 
 // cada item: { grupo, nome, ok, obrigatorio, detalhe, como }
+const INSTALADOR = process.platform === 'win32' ? 'instalar.ps1' : 'instalar.sh (bash instalar.sh)';
 export async function verificar(raiz = path.join(os.homedir(), 'canais')) {
   const itens = [], add = (grupo, nome, ok, detalhe, como, obrigatorio = true) => itens.push({ grupo, nome, ok: !!ok, obrigatorio, detalhe: detalhe || '', como: ok ? '' : como || '' });
 
@@ -44,17 +45,17 @@ export async function verificar(raiz = path.join(os.homedir(), 'canais')) {
   else {
     const fora = nossas.filter((n) => real(path.join(destino, n)) !== real(path.join(SKILLS, n)));
     add('Skills', 'Skills ligadas ao repositório', !fora.length, fora.length ? `${fora.length} skill(s) faltando ou copiadas (desatualizadas): ${fora.join(', ')}` : `${nossas.length} skills, sempre em dia com o repositório`,
-      'Rode o instalar.ps1 na raiz do repositório (troca as cópias por links).');
+      `Rode o ${INSTALADOR} na raiz do repositório (troca as cópias por links).`);
   }
   const velhas = VELHAS.filter((n) => fs.existsSync(path.join(destino, n)));
-  if (velhas.length) add('Skills', 'Skills de versões antigas', false, velhas.join(', '), 'Rode o instalar.ps1: ele tira essas pastas (guarda uma cópia em ~/.claude/skills-backup).', false);
+  if (velhas.length) add('Skills', 'Skills de versões antigas', false, velhas.join(', '), `Rode o ${INSTALADOR}: ele tira essas pastas (guarda uma cópia em ~/.claude/skills-backup).`, false);
 
   // ---------- Voice Studio ----------
   let cfgVs = null; try { cfgVs = JSON.parse(fs.readFileSync(path.join(raiz, '.painel', 'config.json'), 'utf8')).voiceStudio; } catch {} // o mesmo do app
   const vs = String(process.env.VOICESTUDIO_URL || cfgVs || `http://localhost:${process.env.OMNIVOICE_PORT || 3900}`).replace(/\/$/, '');
   let vsOk = false;
   try { vsOk = (await fetch(vs + '/v1/audio/voices', { signal: AbortSignal.timeout(2500) })).ok; } catch {}
-  add('Voz', 'Voice Studio aberto', vsOk, vsOk ? `respondendo em ${vs}` : `não respondeu em ${vs}`, 'Abra o Voice Studio (Menu Iniciar). Ele precisa estar aberto enquanto os vídeos são narrados. Download: https://voicestudio.sh/pt-BR/');
+  add('Voz', 'Voice Studio aberto', vsOk, vsOk ? `respondendo em ${vs}` : `não respondeu em ${vs}`, `Abra o Voice Studio (${process.platform === 'win32' ? 'Menu Iniciar' : process.platform === 'darwin' ? 'Aplicativos' : 'menu de aplicativos'}). Ele precisa estar aberto enquanto os vídeos são narrados. Download: https://voicestudio.sh/pt-BR/`);
 
   // ---------- YouTube ----------
   const chave = process.env.YOUTUBE_API_KEY || ler(path.join(SKILLS, 'canal-pesquisa', 'key.txt')).trim();

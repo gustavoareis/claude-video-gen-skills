@@ -36,6 +36,9 @@ const lerJSON = (f, def) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')
 const gravar = (f, o) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(o, null, 2) + '\n'); };
 const hoje = () => new Date().toISOString().slice(0, 10);
 const sair = (msg, code = 1) => { console.error(msg); process.exit(code); };
+// anota o gasto na conta de cota do dia (canal-painel/tools/cota.mjs); a YouTube Analytics API tem cota própria e não entra
+const { registrarCota, custoDe } = await import(new URL('../../canal-painel/tools/cota.mjs', import.meta.url)).catch(() => ({ registrarCota: () => {}, custoDe: () => 1 }));
+const anotar = (canal, op) => registrarCota(op, { canal, unidades: custoDe(op) });
 
 // ---------- pastas e credenciais ----------
 function acharCanal(de) {
@@ -83,6 +86,8 @@ async function api(canal, url, { method = 'GET', corpo, params } = {}) {
   for (const [k, v] of Object.entries(params || {})) if (v !== undefined && v !== null && v !== '') u.searchParams.set(k, v);
   const r = await fetch(u, { method, headers: { authorization: 'Bearer ' + await token(canal), ...(corpo ? { 'content-type': 'application/json' } : {}) }, body: corpo ? JSON.stringify(corpo) : undefined });
   const j = await r.json().catch(() => ({}));
+  const rec = /\/youtube\/v3\/(\w+)/.exec(u.pathname)?.[1];
+  if (r.ok && rec) anotar(canal, `${rec}.${{ GET: 'list', POST: 'insert', PUT: 'update', DELETE: 'delete' }[method] || 'list'}`);
   if (!r.ok) {
     const motivo = j?.error?.errors?.[0]?.reason || j?.error?.status || r.status;
     const e = new Error(`${u.pathname}: ${j?.error?.message || motivo}`); e.motivo = motivo; e.status = r.status; throw e;
@@ -212,6 +217,7 @@ async function enviar() {
   };
   console.log(`Enviando "${titulo}" (${(fs.statSync(video).size / 1e6).toFixed(1)} MB) para o canal de ${path.basename(canal)}...`);
   const r = await enviarArquivo(canal, video, meta);
+  anotar(canal, 'videos.insert');
   const horizontal = (() => { try { const [w, h] = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0:s=x', video]).toString().trim().split('x').map(Number); return w > h; } catch { return false; } })();
   const url = horizontal ? `https://www.youtube.com/watch?v=${r.id}` : `https://www.youtube.com/shorts/${r.id}`;
   const reg = { id: r.id, url, status: status.privacyStatus, publicaEm: status.publishAt || (status.privacyStatus === 'public' ? new Date().toISOString() : null), enviadoEm: new Date().toISOString(), avisos: [] };
@@ -225,6 +231,7 @@ async function enviar() {
     try {
       const rc = await fetch(`https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId=${r.id}`, { method: 'POST', headers: { authorization: 'Bearer ' + await token(canal), 'content-type': 'image/jpeg' }, body: fs.readFileSync(capa) });
       if (!rc.ok) { const j = await rc.json().catch(() => ({})); throw new Error(j?.error?.message || rc.status); }
+      anotar(canal, 'thumbnails.set');
       console.log('Capa aplicada.');
     } catch (e) { reg.avisos.push(`capa não aplicada (${e.message}); escolha o frame no app do YouTube se quiser`); }
   }

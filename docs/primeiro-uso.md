@@ -22,6 +22,8 @@ Na pasta do repositório:
 powershell -ExecutionPolicy Bypass -File .\instalar.ps1
 ```
 
+No Mac ou no Linux: `bash instalar.sh` (opções `--canais <pasta>`, `--sem-atalho`, `--sem-playwright`). O atalho fica na mesa como `Dark Shark.command` (Mac) ou `dark-shark.desktop` (Linux).
+
 O instalador:
 - troca as pastas de `~/.claude/skills` por **links** para `skills/` deste repositório. As cópias antigas vão para `~/.claude/skills-backup/<data>/` e nada é apagado. Se a cópia antiga tinha a sua chave (`key.txt`) ou o cliente OAuth (`client_secret.json`), eles são trazidos para o repositório, sempre fora do git;
 - tira as skills com nomes antigos (`free-voice`, `cartoon-short`, `publicacao`...);
@@ -33,7 +35,7 @@ Pode rodar de novo quando quiser. Opções: `-Canais <pasta>` (se os canais não
 
 ## 3. Chave da YouTube Data API (pesquisa e caçar ideias)
 
-Gratuita e só de leitura: 10.000 unidades por dia, e uma pesquisa completa gasta ~1.000.
+Gratuita e só de leitura: 10.000 unidades por dia **por projeto do Google**, e uma pesquisa completa gasta ~1.000. Subir um vídeo com capa gasta ~1.650 do mesmo saldo, então a pesquisa e os envios dividem a cota. O app mostra quanto já foi gasto no dia (estimativa) e quantos envios ainda cabem. Não crie outros projetos para ganhar mais cota (as regras da API do YouTube proíbem): peça mais cota ao Google no formulário da auditoria (passo 4.3).
 
 1. Entre em https://console.cloud.google.com/ e crie um projeto (ex.: "meus-canais").
 2. **APIs e serviços → Biblioteca**: ative **YouTube Data API v3** e **YouTube Analytics API**.
@@ -59,7 +61,8 @@ Na Central: **Canais → + Novo canal** (ou no chat: "cria o canal X"). Preencha
 | Persona | `mago` | só no low-poly |
 | Voz (Voice Studio) | escolha na lista (o Voice Studio precisa estar aberto) | a narração de todos os vídeos |
 | Frequência | `1 por dia` | o calendário automático |
-| Horários | `18:00` (ou `12:00, 18:00`) | o calendário automático |
+| Horários | `18:00` (ou `12:00, 18:00`): um horário para cada vídeo do dia | o calendário automático |
+| Fuso | `America/Sao_Paulo` (padrão `-03:00`) | a hora dos horários acima; um nome como `Europe/Lisbon` acompanha o horário de verão |
 | Conteúdo para crianças | `não` | obrigatório no YouTube; decisão sua |
 
 Depois: **Conectar YouTube** no cartão do canal. Faça o login com a conta do canal; se ela tiver vários canais, escolha o certo.

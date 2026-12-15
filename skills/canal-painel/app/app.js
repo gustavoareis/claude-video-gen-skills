@@ -74,8 +74,11 @@ async function carregar() {
 // ---------- topo: cota de envios, tarefas, tema ----------
 function desenharTopo(ts) {
   const u = E.uploads, zera = new Date(u.zeraEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }).replace(':00', 'h');
-  $('#cota').className = 'cota' + (u.n >= u.limite ? ' cheia' : '');
-  $('#cota').innerHTML = `<span>Envios hoje</span><strong class="num">${u.n}/${u.limite}</strong><span class="bolinhas">${Array.from({ length: u.limite }, (_, i) => `<i class="b${i < u.n ? ' usada' : ''}"></i>`).join('')}</span><span>A cota volta às ${esc(zera)}</span>`;
+  $('#cota').className = 'cota' + (u.n >= u.limite || u.cabem < 1 ? ' cheia' : '');
+  const pct = u.limiteUnidades ? Math.min(100, Math.round((100 * u.unidades) / u.limiteUnidades)) : 0;
+  const gasto = Object.entries(u.porTipo || {}).sort((a, b) => b[1] - a[1]).map(([k, x]) => `${k}: ${x.toLocaleString('pt-BR')}`).join(' · ') || 'nada ainda';
+  $('#cota').innerHTML = `<span>Envios hoje</span><strong class="num">${u.n}/${u.limite}</strong><span class="bolinhas">${Array.from({ length: u.limite }, (_, i) => `<i class="b${i < u.n ? ' usada' : ''}"></i>`).join('')}</span>`
+    + `<span title="Unidades da YouTube Data API gastas hoje neste PC (estimativa; pesquisa e envio somam juntos no mesmo projeto do Google). ${esc(gasto)}">Cota Google <strong class="num${pct >= 80 ? ' alerta' : ''}">${pct} %</strong> · cabem ${u.cabem} envio${u.cabem === 1 ? '' : 's'}</span><span>Volta às ${esc(zera)}</span>`;
   const ativas = ts.filter((t) => t.estado === 'rodando' || t.estado === 'na-fila').length;
   $('#n-tarefas').hidden = !ativas; $('#n-tarefas').textContent = ativas;
 }
@@ -183,9 +186,9 @@ function dialogoPauta(v) {
 // =====================================================================
 // CANAIS
 // =====================================================================
-const CAMPOS = ['Nicho', 'Público', 'Formato', 'Persona', 'Voz (Voice Studio)', 'Estilo da voz', 'Tom', 'Frequência', 'Horários',
+const CAMPOS = ['Nicho', 'Público', 'Formato', 'Persona', 'Voz (Voice Studio)', 'Estilo da voz', 'Tom', 'Frequência', 'Horários', 'Fuso',
   'Conteúdo para crianças (YouTube)', 'Hashtags fixas', 'Palavras-chave do nicho', 'Concorrentes de referência', 'Evitar'];
-const DICAS = { Formato: 'video-cartoon | video-low-poly | video-animado/<modo> (desenhado, estilos, 3d, avatarzinho)', Persona: 'só no video-low-poly (ex.: mago)', Horários: '18:00 (ou 12:00, 18:00), horário de Brasília', Frequência: 'ex.: 1 por dia', 'Conteúdo para crianças (YouTube)': 'sim ou não (decisão sua)' };
+const DICAS = { Formato: 'video-cartoon | video-low-poly | video-animado/<modo> (desenhado, estilos, 3d, avatarzinho)', Persona: 'só no video-low-poly (ex.: mago)', Horários: '18:00 (ou 12:00, 18:00), no fuso abaixo', Fuso: 'America/Sao_Paulo (padrão: -03:00, Brasília) ou outro, ex.: Europe/Lisbon', Frequência: 'ex.: 1 por dia', 'Conteúdo para crianças (YouTube)': 'sim ou não (decisão sua)' };
 const avatar = (c) => (c.youtube?.foto ? `<img class="avatar" alt="" src="${esc(c.youtube.foto)}">` : `<span class="avatar">${esc((c.nome || '?').trim()[0]?.toUpperCase() || '?')}</span>`);
 
 function desenharCanais() {

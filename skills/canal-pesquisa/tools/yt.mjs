@@ -30,6 +30,9 @@ const opt = (name, def) => (opts[name] === undefined ? def : opts[name]);
 const REGIAO = opt('regiao', 'BR'), IDIOMA = opt('idioma', 'pt');
 const SAIDA = path.resolve(opt('saida', cmd === 'meus' && pos[0] ? path.join(pos[0], 'pesquisa') : 'pesquisa'));
 let unidades = 0;
+// anota o gasto na conta de cota do dia (canal-painel/tools/cota.mjs), que o app mostra; sem ela, só não anota
+const { registrarCota } = await import(new URL('../../canal-painel/tools/cota.mjs', import.meta.url)).catch(() => ({ registrarCota: () => {} }));
+const CANAL = cmd === 'meus' && pos[0] ? path.resolve(pos[0]) : fs.existsSync(path.join(path.dirname(SAIDA), 'canal.md')) ? path.dirname(SAIDA) : undefined;
 
 function chave() {
   if (process.env.YOUTUBE_API_KEY) return process.env.YOUTUBE_API_KEY.trim();
@@ -45,6 +48,7 @@ async function api(recurso, params, custo = 1) {
   url.searchParams.set('key', chave());
   const r = await fetch(url);
   unidades += custo;
+  if (r.ok) registrarCota(recurso === 'search' ? 'search' : `${recurso}.list`, { canal: CANAL, unidades: custo });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) {
     const motivo = j?.error?.errors?.[0]?.reason || r.status;

@@ -15,6 +15,8 @@ Você só faz duas coisas por lote: **aprova os roteiros** e **clica em Subir**.
    powershell -ExecutionPolicy Bypass -File .\instalar.ps1
    ```
 
+   No Mac ou no Linux: `bash instalar.sh`.
+
    Ele liga as skills ao Claude Code **com links** (o que está no repositório é sempre o que o Claude usa; não precisa copiar de novo), instala o Playwright uma vez, cria o atalho **Dark Shark** na área de trabalho e mostra o que ainda falta configurar.
 3. Abra a Central pelo atalho e siga a aba **Canais → Configuração deste PC** até ficar tudo verde. O passo a passo das chaves do Google está em [docs/primeiro-uso.md](docs/primeiro-uso.md).
 
@@ -53,7 +55,9 @@ Dá para usar qualquer skill sozinha no chat ("faz um vídeo low-poly sobre X");
 ## Estrutura do repositório
 
 ```
-instalar.ps1           liga as skills ao Claude Code (links), Playwright, atalho e verificação
+instalar.ps1           liga as skills ao Claude Code (links), Playwright, atalho e verificação (Windows)
+instalar.sh            o mesmo para Mac e Linux
+test/                  testes automáticos (npm test); rodam no GitHub a cada push
 docs/                  primeiro uso, como usar, problemas
 skills/
   canal-painel/        SKILL.md + tools/ (app, verificar, semana, atalho, dados) + app/ (interface da Central)
@@ -76,4 +80,12 @@ Cada pasta com `SKILL.md` é uma skill: o `SKILL.md` é o guia que o Claude segu
 | `~/canais/.painel/` | configuração e logs das tarefas da Central |
 | `~/canais/node_modules/` | o Playwright, um só para todos os vídeos |
 | `~/.video-skills/` | Python com o Whisper e o que a `video-animado` instala |
-| `~/.claude/skills/` | links para `skills/` deste repositório (criados pelo `instalar.ps1`) |
+| `~/.claude/skills/` | links para `skills/` deste repositório (criados pelo `instalar.ps1` ou `instalar.sh`) |
+
+## Testes
+
+```bash
+npm test
+```
+
+Testam o calendário (horários, frequência e fuso), o status dos vídeos, a gravação do `serie.json` com render e Claude mexendo ao mesmo tempo, a trava de envio, o QA do MP4 (precisa do ffmpeg), a conta da cota do Google e o app (API, limite de envios, log do Claude). Não precisam de chave do Google, Voice Studio nem Claude: usam pastas temporárias e um `claude` falso. O GitHub roda os mesmos testes a cada push (`.github/workflows/testes.yml`).

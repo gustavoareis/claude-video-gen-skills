@@ -12,7 +12,8 @@
 //
 // Padrão: ~/canais. Abre http://127.0.0.1:3901 no navegador. Feche com Ctrl+C (as tarefas em andamento param).
 // Configuração opcional em <pastaDosCanais>/.painel/config.json:
-//   { "porta": 3901, "limiteUploads": 6, "claude": "claude", "voiceStudio": "http://localhost:3900" }
+//   { "porta": 3901, "limiteUploads": 6, "cotaDiaria": 10000, "claude": "claude", "voiceStudio": "http://localhost:3900" }
+//   (cotaDiaria: unidades por dia do projeto do Google; mude só se o Google aumentou a sua)
 // Os logs das tarefas ficam em <pastaDosCanais>/.painel/tarefas/.
 //
 // Segurança: escuta só em 127.0.0.1, confere o Host e exige o código da sessão (gerado a cada início) em toda
@@ -25,6 +26,8 @@ import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { AQUI, canaisEm, lerCanal, lerJSON, hoje } from './dados.mjs';
 import { verificar } from './verificar.mjs';
+import { criarLeitor, textoNegadas } from './claude-saida.mjs';
+import { lerCota, diaPacifico, zeraEm, CUSTO_ENVIO } from './cota.mjs';
 
 const args = process.argv.slice(2), opts = {}, pos = [];
 for (let i = 0; i < args.length; i++) { const a = args[i]; if (!a.startsWith('--')) pos.push(a); else if (a === '--nao-abrir') opts.naoAbrir = true; else opts[a.slice(2)] = args[++i]; }
@@ -36,7 +39,9 @@ const PAINEL = path.join(RAIZ, '.painel'), TAREFAS = path.join(PAINEL, 'tarefas'
 fs.mkdirSync(TAREFAS, { recursive: true });
 const CFG = { porta: 3901, limiteUploads: 6, claude: 'claude', voiceStudio: process.env.VOICESTUDIO_URL || `http://localhost:${process.env.OMNIVOICE_PORT || 3900}`, ...lerJSON(path.join(PAINEL, 'config.json'), {}) };
 CFG.voiceStudio = String(CFG.voiceStudio).replace(/\/$/, '');
-process.env.VOICESTUDIO_URL = CFG.voiceStudio; // o mesmo endereço para o app, o verificador e as tarefas (voz.mjs e scripts da video-animado herdam)
+process.env.VOICESTUDIO_URL = CFG.voiceStudio;
+const COTA = path.join(PAINEL, 'cota.json');
+process.env.DARK_SHARK_COTA = COTA; // pesquisa e envio rodados pelo app anotam o gasto da cota do Google aqui // o mesmo endereço para o app, o verificador e as tarefas (voz.mjs e scripts da video-animado herdam)
 const PORTA = +(opts.porta || CFG.porta);
 const WIN = process.platform === 'win32';
 const CODIGO = crypto.randomBytes(18).toString('hex');
@@ -84,7 +89,7 @@ function abrirPasta(p) {
 }
 
 // ---------- canal.md (perfil) ----------
-const CAMPOS = ['Nicho', 'Público', 'Formato', 'Persona', 'Voz (Voice Studio)', 'Estilo da voz', 'Tom', 'Frequência', 'Horários',
+const CAMPOS = ['Nicho', 'Público', 'Formato', 'Persona', 'Voz (Voice Studio)', 'Estilo da voz', 'Tom', 'Frequência', 'Horários', 'Fuso',
   'Conteúdo para crianças (YouTube)', 'Hashtags fixas', 'Palavras-chave do nicho', 'Concorrentes de referência', 'Evitar'];
 function lerPerfil(canal) {
   const t = ler(path.join(canal, 'canal.md')), campos = {};
@@ -183,13 +188,20 @@ function lotesDe(canal) {
 
 // uploads de hoje: a cota de envio é do projeto do Google Cloud (todos os canais juntos) e zera à meia-noite do Pacífico
 function uploadsHoje(canais) {
-  const pt = (t) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(t);
-  const hojePT = pt(new Date());
+  const hojePT = diaPacifico();
   let n = 0;
-  for (const c of canais) for (const l of lotesDe(c)) for (const v of l.videos) if (v.youtube?.enviadoEm && pt(new Date(v.youtube.enviadoEm)) === hojePT) n++;
-  const agora = new Date(), ofs = (Date.parse(agora.toLocaleString('en-US', { timeZone: 'America/Los_Angeles' })) - Date.parse(agora.toLocaleString('en-US', { timeZone: 'UTC' }))) / 6e4;
-  const [y, m, d] = hojePT.split('-').map(Number), zera = new Date(Date.UTC(y, m - 1, d + 1) - ofs * 6e4);
-  return { n, limite: CFG.limiteUploads, zeraEm: zera.toISOString() };
+  for (const c of canais) { // só o youtube.json de cada vídeo (barato: não lê frames nem capas)
+    const pl = path.join(c, 'lotes'); if (!fs.existsSync(pl)) continue;
+    for (const l of fs.readdirSync(pl).sort().reverse().slice(0, 20)) {
+      for (const v of lerJSON(path.join(pl, l, 'serie.json'), { videos: [] }).videos || []) {
+        const em = lerJSON(path.join(pl, l, `${v.id}-${v.slug}`, 'publicacao', 'youtube.json'), null)?.enviadoEm;
+        if (em && diaPacifico(new Date(em)) === hojePT) n++;
+      }
+    }
+  }
+  const cota = lerCota(COTA), limite = +CFG.cotaDiaria || cota.limite;
+  // unidades da YouTube Data API gastas hoje (estimativa anotada pela pesquisa e pelo envio) e quantos envios ainda cabem
+  return { n, limite: CFG.limiteUploads, zeraEm: zeraEm(), unidades: cota.unidades, limiteUnidades: limite, porTipo: cota.porTipo, cabem: Math.max(0, Math.floor((limite - cota.unidades) / CUSTO_ENVIO)) };
 }
 
 // ---------- ideias (caçadas do yt.mjs buscar) ----------
@@ -210,7 +222,7 @@ const ANSI = /\x1b\[[0-9;?]*[A-Za-z]/g;
 function novaTarefa(t) {
   const id = `${Date.now().toString(36)}-${++seq}`;
   const tf = { id, fila: t.fila || 'producao', titulo: t.titulo, canal: t.canal || null, lote: t.lote || null, ids: t.ids || null, tipo: t.tipo,
-    estado: 'na-fila', criada: new Date().toISOString(), inicio: null, fim: null, ultima: '', log: path.join(TAREFAS, id + '.log'), exe: t.exe, args: t.args, cwd: t.cwd, entrada: t.entrada || null, env: t.env || null, depois: t.depois || null };
+    estado: 'na-fila', criada: new Date().toISOString(), inicio: null, fim: null, ultima: '', log: path.join(TAREFAS, id + '.log'), exe: t.exe, args: t.args, cwd: t.cwd, entrada: t.entrada || null, env: t.env || null, claude: !!t.claude, depois: t.depois || null };
   tarefas.push(tf);
   if (tarefas.length > 200) tarefas.splice(0, tarefas.length - 200);
   proxima();
@@ -236,15 +248,35 @@ function rodarTarefa(t) {
   t.proc = p;
   if (t.entrada) { p.stdin.on('error', () => {}); p.stdin.end(t.entrada); }
   const dados = (b) => { out.write(b); const s = b.toString().replace(ANSI, '').split(/[\r\n]+/).map((x) => x.trim()).filter(Boolean); if (s.length) t.ultima = s.at(-1).slice(0, 200); };
-  p.stdout.on('data', dados); p.stderr.on('data', dados);
+  if (t.claude) { // stream-json: o log mostra ao vivo o que o Claude faz; o JSON bruto fica ao lado (<id>.jsonl)
+    const bruto = fs.createWriteStream(t.log.replace(/\.log$/, '.jsonl'));
+    t.leitor = criarLeitor();
+    const texto = (ls) => { if (ls.length) dados(Buffer.from(ls.join('\n') + '\n')); };
+    p.stdout.on('data', (b) => { bruto.write(b); texto(t.leitor.ler(b.toString())); });
+    p.stdout.on('end', () => { texto(t.leitor.fim()); bruto.end(); });
+  } else p.stdout.on('data', dados);
+  p.stderr.on('data', dados);
   p.on('error', (e) => { dados(Buffer.from(`\n${e.message}\n`)); });
   p.on('close', (code) => {
-    if (t.estado === 'rodando') t.estado = code === 0 ? 'ok' : 'falhou';
+    const res = t.leitor?.estado.resultado;
+    if (t.estado === 'rodando') t.estado = code === 0 && !res?.erro ? 'ok' : 'falhou';
+    if (res?.negadas?.length) out.write(anotarNegadas(t, res.negadas));
     t.fim = new Date().toISOString(); delete t.proc;
     out.end(`\n[fim: ${t.estado}${code != null ? `, código ${code}` : ''}]\n`);
     try { t.depois?.(t); } catch {}
     proxima();
   });
+}
+// comandos que o Claude não pôde rodar vão para o pendencias.md do lote (ou do canal), que o app mostra no lote
+function anotarNegadas(t, negadas) {
+  try {
+    const pasta = t.canal ? path.join(RAIZ, t.canal, ...(t.lote ? ['lotes', t.lote] : [])) : null;
+    const txt = textoNegadas(t.titulo, negadas);
+    if (!txt) return '';
+    if (pasta && fs.existsSync(pasta)) fs.appendFileSync(path.join(pasta, 'pendencias.md'), txt);
+    t.ultima = `permissão negada: ${negadas.length} comando(s) (veja pendencias.md)`;
+    return `\n[permissão negada] ${txt}`;
+  } catch { return ''; }
 }
 function pararTarefa(t) {
   if (t.estado === 'na-fila') { t.estado = 'parado'; t.fim = new Date().toISOString(); return; }
@@ -252,7 +284,27 @@ function pararTarefa(t) {
   t.estado = 'parado';
   if (WIN) spawnSync('taskkill', ['/pid', String(t.proc.pid), '/T', '/F']); else t.proc.kill('SIGTERM');
 }
-const statusDoLote = (loteDir) => spawnSync(process.execPath, [LOTE, 'status', loteDir], { encoding: 'utf8', maxBuffer: 1 << 26 });
+// roda um "node <args>" sem travar o app (o servidor continua respondendo enquanto ele trabalha)
+function rodarNode(args, cwd) {
+  return new Promise((ok) => {
+    let saida = '';
+    const p = spawn(process.execPath, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, FORCE_COLOR: '0' } });
+    p.stdout.on('data', (b) => { saida += b; }); p.stderr.on('data', (b) => { saida += b; });
+    p.on('error', (e) => ok({ status: -1, saida: saida + e.message }));
+    p.on('close', (status) => ok({ status, saida }));
+  });
+}
+// "lote.mjs status" (ffprobe em cada voz, cópia dos MP4 para videos/) sem travar o app. Um por lote de cada vez: quem
+// pede enquanto um roda espera o próximo, que já vê o estado mais novo (pedidos seguidos viram uma rodada só).
+const statusLotes = new Map(); // pasta do lote → { rodando, esperando }
+function statusDoLote(ld) {
+  const s = statusLotes.get(ld);
+  if (s) return (s.esperando ||= s.rodando.then(() => { statusLotes.delete(ld); return statusDoLote(ld); }));
+  const st = { esperando: null };
+  st.rodando = rodarNode([LOTE, 'status', ld], ld).finally(() => { if (statusLotes.get(ld) === st && !st.esperando) statusLotes.delete(ld); });
+  statusLotes.set(ld, st);
+  return st.rodando;
+}
 const tarefaNode = (o) => novaTarefa({ ...o, exe: process.execPath });
 
 // ---------- Claude Code em modo não interativo ----------
@@ -305,16 +357,19 @@ NÃO renderize o vídeo inteiro e NÃO prepare a publicação: o app faz o rende
 const producoes = new Map(); // "<canal>/<lote>" → { canal, lote, videos: { id: { etapa, erro } }, inicio, fim, parado }
 const FEITO = ['publicacao-ok', 'enviado-privado', 'agendado', 'postado'];
 const publicaProducao = (p) => ({ canal: p.canal, lote: p.lote, inicio: p.inicio, fim: p.fim, parado: !!p.parado, videos: Object.fromEntries(Object.entries(p.videos).map(([id, x]) => [id, { etapa: x.etapa, erro: x.erro }])) });
-const videoDoLote = (ld, id) => { statusDoLote(ld); return lerJSON(path.join(ld, 'serie.json'), { videos: [] }).videos.find((v) => v.id === id) || {}; };
+const videoDoLote = async (ld, id) => { await statusDoLote(ld); return lerJSON(path.join(ld, 'serie.json'), { videos: [] }).videos.find((v) => v.id === id) || {}; };
 function tarefaClaude(o) {
   // DARK_SHARK_SEM_ENVIO: lote.mjs e youtube.mjs recusam enviar, comentar e marcar postado (a regra não fica só no texto do pedido)
-  return novaTarefa({ ...o, fila: 'claude', tipo: 'claude', exe: CFG.claude, env: { DARK_SHARK_SEM_ENVIO: '1' }, args: ['-p', '--permission-mode', 'acceptEdits', '--allowedTools', ...FERRAMENTAS_CLAUDE], cwd: o.cwd });
+  return novaTarefa({ ...o, fila: 'claude', tipo: 'claude', claude: true, exe: CFG.claude, env: { DARK_SHARK_SEM_ENVIO: '1' },
+    args: ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits', '--allowedTools', ...FERRAMENTAS_CLAUDE], cwd: o.cwd });
 }
-function produzir(canalNome, lote, so) {
+const iniciando = new Set(); // lotes entre o clique em Produzir e o começo (o status roda no meio): evita duas produções
+async function produzir(canalNome, lote, so) {
   const c = pastaCanal(canalNome), ld = pastaLote(c, lote), chave = `${canalNome}/${lote}`;
-  if (producoes.get(chave) && !producoes.get(chave).fim) throw new Erro('Este lote já está em produção automática. Acompanhe em Tarefas.');
+  if (iniciando.has(chave) || (producoes.get(chave) && !producoes.get(chave).fim)) throw new Erro('Este lote já está em produção automática. Acompanhe em Tarefas.');
   if (!temClaude) throw new Erro('A produção automática precisa do Claude Code instalado (comando "claude"). Veja Canais → Configuração.');
-  statusDoLote(ld);
+  iniciando.add(chave);
+  try { await statusDoLote(ld); } finally { iniciando.delete(chave); }
   const vids = lerJSON(path.join(ld, 'serie.json'), { videos: [] }).videos.filter((v) => v.roteiroAprovado && !FEITO.includes(v.status) && (!so || so.includes(v.id)));
   if (!vids.length) throw new Erro('Nenhum vídeo deste lote tem roteiro aprovado e produção por fazer.');
   const p = { canal: canalNome, lote, c, ld, inicio: new Date().toISOString(), fim: null, videos: Object.fromEntries(vids.map((v) => [v.id, { etapa: 'na fila', erro: null }])) };
@@ -328,9 +383,11 @@ function produzir(canalNome, lote, so) {
     else p.fim = new Date().toISOString();
   };
   const falhar = (id, porque) => { marcar(id, 'parou', porque); terminar(); };
-  const proximo = (id) => { // decide a etapa pelo status em disco
+  const proximo = (id) => passo(id).catch((e) => falhar(id, `erro no app: ${e.message}`));
+  const passo = async (id) => { // decide a etapa pelo status em disco
     if (p.parado) { marcar(id, 'parado'); return terminar(); }
-    const v = videoDoLote(ld, id);
+    const v = await videoDoLote(ld, id);
+    if (p.parado) { marcar(id, 'parado'); return terminar(); }
     if (FEITO.includes(v.status)) { marcar(id, 'pronto para subir'); return terminar(); }
     if (v.status === 'pronto') return publicar(id);
     if (['stills-ok', 'frames-ok', 'renderizando'].includes(v.status)) return render(id);
@@ -446,7 +503,7 @@ const rotas = {
     throw new Erro('Ação desconhecida');
   },
 
-  'POST /api/lote/acao': (q, b) => {
+  'POST /api/lote/acao': async (q, b) => {
     const c = pastaCanal(b.canal), ld = pastaLote(c, b.lote);
     if (!ACOES_LOTE.has(b.acao)) throw new Erro('Ação desconhecida');
     const extra = [];
@@ -456,9 +513,10 @@ const rotas = {
     if (b.acao === 'enviar' && b.forcar) extra.push('--forcar'); // QA falhou e o usuário confirmou que conferiu o vídeo
     if (b.acao === 'enviar') {
       // quantos vão subir de fato: os pedidos (ou o lote todo) que estão prontos e ainda não estão no YouTube
-      statusDoLote(ld);
+      await statusDoLote(ld);
       const pedidos = new Set([].concat(b.ids || [])), u = uploadsHoje(canaisEm(RAIZ).filter((x) => x !== RAIZ));
       const n = videosDoLote(c, ld).videos.filter((v) => (!pedidos.size || pedidos.has(v.id)) && v.status === 'publicacao-ok' && !v.youtube).length;
+      if (n && n > u.cabem && !b.mesmoAssim) throw new Erro(`A cota do Google de hoje está em ${u.unidades.toLocaleString('pt-BR')} de ${u.limiteUnidades.toLocaleString('pt-BR')} unidades (cada vídeo com capa gasta ~${CUSTO_ENVIO.toLocaleString('pt-BR')}): cabe${u.cabem === 1 ? '' : 'm'} ${u.cabem} envio(s), e este tem ${n}. Suba menos vídeos agora ou espere zerar às ${new Date(u.zeraEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.`, 429);
       if (n && u.n + n > u.limite && !b.mesmoAssim) throw new Erro(`Limite de envios de hoje: ${u.n}/${u.limite} já enviados, e este envio tem ${n} vídeo(s). Zera às ${new Date(u.zeraEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.`, 429);
     }
     const NOMES = { status: 'Atualizar status', narrar: 'Narrar', timing: 'Timing', render: 'Renderizar', qa: 'QA', enviar: 'Subir no YouTube', calendario: 'Montar calendário', postado: 'Marcar postado' };
@@ -484,7 +542,7 @@ const rotas = {
     gravarJSON(s, serie, 1);
     return { n };
   },
-  'PUT /api/publicacao': (q, b) => {
+  'PUT /api/publicacao': async (q, b) => {
     const c = pastaCanal(b.canal), ld = pastaLote(c, b.lote), s = path.join(ld, 'serie.json'), serie = lerJSON(s, null);
     if (!Array.isArray(serie?.videos)) throw new Erro('Não consegui ler o serie.json deste lote agora: tente de novo em alguns segundos.', 409);
     const v = serie.videos.find((x) => x.id === b.id); if (!v) throw new Erro('Vídeo não encontrado', 404);
@@ -503,9 +561,9 @@ const rotas = {
       if (fs.existsSync(path.join(d, hz))) pub.capa.horizontal = hz;
     }
     gravarJSON(fp, pub); gravarJSON(s, serie, 1);
-    const val = spawnSync(process.execPath, [VALIDAR, d], { encoding: 'utf8' });
-    statusDoLote(ld);
-    return { ok: val.status === 0, validacao: ((val.stdout || '') + (val.stderr || '')).trim().split('\n').slice(-12).join('\n') };
+    const val = await rodarNode([VALIDAR, d], d);
+    statusDoLote(ld); // a tela não precisa esperar
+    return { ok: val.status === 0, validacao: val.saida.trim().split('\n').slice(-12).join('\n') };
   },
 
   'POST /api/claude': (q, b) => {

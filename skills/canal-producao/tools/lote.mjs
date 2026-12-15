@@ -405,7 +405,26 @@ function agendaDoCanal() {
   const yt = /youtube/i.exec(h); if (yt) h = h.slice(yt.index).split(/tiktok|instagram|reels/i)[0]; // ignora horários de outras redes (perfis antigos)
   const horas = [...h.matchAll(/(\d{1,2})[:h](\d{2})/g)].map((m) => `${m[1].padStart(2, '0')}:${m[2]}`);
   const porDia = +(/(\d+)\s*(?:v[ií]deos?\s*)?(?:por|\/)\s*dia/i.exec(/^-\s*Frequ[eê]ncia:\s*(.+)$/im.exec(txt)?.[1] || '')?.[1] || 0);
-  return { horas, porDia };
+  const fuso = /^-\s*Fuso[^:\n]*:\s*(.+)$/im.exec(txt)?.[1]?.trim().replace(/^`|`$/g, '') || null;
+  return { horas, porDia, fuso };
+}
+// Fuso do agendamento: "-03:00" (fixo), "UTC-3" / "GMT-03" ou um nome do banco de fusos ("America/Sao_Paulo",
+// "Europe/Lisbon"), que acompanha o horário de verão na data de cada vídeo. Devolve (data, hora) → "-03:00".
+const pad = (n) => String(n).padStart(2, '0');
+const offsetTexto = (min) => `${min < 0 ? '-' : '+'}${pad(Math.floor(Math.abs(min) / 60))}:${pad(Math.abs(min) % 60)}`;
+function resolverFuso(f) {
+  const s = String(f || '-03:00').trim();
+  const m = /^(?:utc|gmt)?\s*([+-])\s*(\d{1,2})(?::?(\d{2}))?$/i.exec(s);
+  if (m) { const t = offsetTexto((m[1] === '-' ? -1 : 1) * (+m[2] * 60 + +(m[3] || 0))); return { nome: t, de: () => t }; }
+  try { new Intl.DateTimeFormat('en-US', { timeZone: s }); } catch { return null; }
+  const offsetEm = (t) => { // minutos entre a hora local desse fuso e o UTC, no instante t
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: s, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(t)).map((x) => [x.type, x.value]));
+    return Math.round((Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute) - Math.floor(t / 6e4) * 6e4) / 6e4);
+  };
+  return { nome: s, de: (data, hora) => { // a hora "data hora" nesse fuso: acha o instante e o offset dele
+    const comoUTC = Date.parse(`${data}T${hora}:00Z`);
+    return offsetTexto(offsetEm(comoUTC - offsetEm(comoUTC) * 6e4));
+  } };
 }
 const diaLocal = (t) => new Date(t - new Date(t).getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 const jaEnviado = (v) => !!(v.postado || lerJSON(path.join(dir(v), 'publicacao', 'youtube.json'), null)?.id);
@@ -419,7 +438,8 @@ function agendar(fila) {
     console.log(`AVISO: ${porDia} vídeo(s) por dia, mas só ${yt.length} horário(s) (${yt.join(', ')}). Usando ${yt.length} por dia; para mais, ponha mais horários em "- Horários:" no canal.md (ex.: 12:00, 18:00) ou passe --yt.`);
     porDia = yt.length;
   }
-  const fuso = opts.fuso || '-03:00';
+  const fuso = resolverFuso(opts.fuso || cfg.fuso);
+  if (!fuso) { console.log(`Fuso "${opts.fuso || cfg.fuso}" não reconhecido. Use "-03:00" ou um nome como "America/Sao_Paulo" (em "- Fuso:" no canal.md ou --fuso).`); process.exit(1); }
   const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sab'];
   const pular = new Set((opts.pular || '').split(',').map((s) => s.trim().slice(0, 3).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')).filter(Boolean));
   let inicio = opts.inicio;
@@ -438,14 +458,14 @@ function agendar(fila) {
   for (const v of fila) {
     while (pular.has(DIAS[dia.getUTCDay()])) dia = new Date(dia.getTime() + 864e5);
     const data = dia.toISOString().slice(0, 10), hora = yt[slot % yt.length];
-    v.agendamento = { youtube: `${data}T${hora}:00${fuso}` };
+    v.agendamento = { youtube: `${data}T${hora}:00${fuso.de(data, hora)}` };
     linhas.push(`| ${DIAS[dia.getUTCDay()]} ${data.split('-').reverse().join('/')} | ${hora} | ${v.id} | ${v.titulo || v.slug} |`);
     const pj = path.join(dir(v), 'publicacao', 'publicacao.json');
     if (fs.existsSync(pj)) { const p = JSON.parse(fs.readFileSync(pj, 'utf8')); p.agendamento = v.agendamento; fs.writeFileSync(pj, JSON.stringify(p, null, 2) + '\n'); }
     if (++slot >= porDia) { slot = 0; dia = new Date(dia.getTime() + 864e5); }
   }
   salvar();
-  return { linhas, resumo: `Fuso ${fuso}. ${porDia} por dia, às ${yt.join(', ')}.` };
+  return { linhas, resumo: `Fuso ${fuso.nome}. ${porDia} por dia, às ${yt.join(', ')}.` };
 }
 
 function calendario() {

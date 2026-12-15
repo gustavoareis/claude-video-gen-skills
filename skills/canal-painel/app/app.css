@@ -63,6 +63,8 @@ code { font-size: .92em; background: var(--cartao2); border-radius: 5px; padding
 .cota .b.usada { background: var(--veludo); border-color: var(--veludo); }
 [data-tema="escuro"] .cota .b.usada { background: var(--acento); border-color: var(--acento); }
 .cota.cheia .b.usada { background: var(--vermelho); border-color: var(--vermelho); }
+.cota span strong { font-size: 14px; }
+.cota strong.alerta { color: var(--alerta); }
 
 main { background: var(--papel); margin: 12px 12px 12px 0; border-radius: 24px; padding: 30px 34px 80px; min-width: 0; min-height: calc(100vh - 24px); }
 
