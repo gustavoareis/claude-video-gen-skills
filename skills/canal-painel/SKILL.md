@@ -34,7 +34,7 @@ No fim, `lote.mjs calendario --prontos` dá data aos vídeos prontos (horários 
 
 **Quando rodar em modo `-p` pelo app** (o pedido termina com "Regras desta execução"): siga as regras do pedido acima das da skill que for usar; no lugar de cada pergunta ao usuário, escolha a opção mais segura e anote a pergunta e a escolha em `pendencias.md`.
 
-Configuração opcional em `<pastaDosCanais>/.painel/config.json`: `{"porta": 3901, "limiteUploads": 6, "claude": "claude", "voiceStudio": "http://127.0.0.1:3900"}` (`claude` aceita o caminho completo do executável).
+Configuração opcional em `<pastaDosCanais>/.painel/config.json`: `{"porta": 3901, "limiteUploads": 6, "claude": "claude", "voiceStudio": "http://localhost:3900"}` (`claude` aceita o caminho completo do executável; `voiceStudio` vale para o app, o verificador e a narração do lote).
 
 **Receita (AdSense)**: precisa da permissão `yt-analytics-monetary.readonly` no login; canais conectados antes dela aparecem "sem receita" até "Reconectar (ver receita)". Canal não monetizado também fica sem. O Analytics fecha os números com 2 a 3 dias de atraso.
 

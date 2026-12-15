@@ -12,7 +12,7 @@
 //
 // Padrão: ~/canais. Abre http://127.0.0.1:3901 no navegador. Feche com Ctrl+C (as tarefas em andamento param).
 // Configuração opcional em <pastaDosCanais>/.painel/config.json:
-//   { "porta": 3901, "limiteUploads": 6, "claude": "claude", "voiceStudio": "http://127.0.0.1:3900" }
+//   { "porta": 3901, "limiteUploads": 6, "claude": "claude", "voiceStudio": "http://localhost:3900" }
 // Os logs das tarefas ficam em <pastaDosCanais>/.painel/tarefas/.
 //
 // Segurança: escuta só em 127.0.0.1, confere o Host e exige o código da sessão (gerado a cada início) em toda
@@ -34,7 +34,9 @@ const RAIZ = path.resolve(pos[0] || path.join(os.homedir(), 'canais'));
 fs.mkdirSync(RAIZ, { recursive: true });
 const PAINEL = path.join(RAIZ, '.painel'), TAREFAS = path.join(PAINEL, 'tarefas');
 fs.mkdirSync(TAREFAS, { recursive: true });
-const CFG = { porta: 3901, limiteUploads: 6, claude: 'claude', voiceStudio: process.env.VOICE_STUDIO_URL || 'http://127.0.0.1:3900', ...lerJSON(path.join(PAINEL, 'config.json'), {}) };
+const CFG = { porta: 3901, limiteUploads: 6, claude: 'claude', voiceStudio: process.env.VOICESTUDIO_URL || `http://localhost:${process.env.OMNIVOICE_PORT || 3900}`, ...lerJSON(path.join(PAINEL, 'config.json'), {}) };
+CFG.voiceStudio = String(CFG.voiceStudio).replace(/\/$/, '');
+process.env.VOICESTUDIO_URL = CFG.voiceStudio; // o mesmo endereço para o app, o verificador e as tarefas (voz.mjs e scripts da video-animado herdam)
 const PORTA = +(opts.porta || CFG.porta);
 const WIN = process.platform === 'win32';
 const CODIGO = crypto.randomBytes(18).toString('hex');
@@ -51,7 +53,11 @@ const temClaude = path.isAbsolute(CFG.claude) ? fs.existsSync(CFG.claude) : spaw
 
 // ---------- utilidades ----------
 const ler = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
-const gravarJSON = (f, o, ind = 2) => fs.writeFileSync(f, JSON.stringify(o, null, ind) + '\n');
+const gravarJSON = (f, o, ind = 2) => { // escreve ao lado e troca: quem lê ao mesmo tempo (render, Claude) nunca vê o arquivo pela metade
+  const tmp = `${f}.${process.pid}.tmp`, txt = JSON.stringify(o, null, ind) + '\n';
+  fs.writeFileSync(tmp, txt);
+  try { fs.renameSync(tmp, f); } catch { fs.writeFileSync(f, txt); fs.rmSync(tmp, { force: true }); }
+};
 const falado = (t) => String(t || '').split('\n').filter((l) => l.trim() && !l.trim().startsWith('#')).join(' '); // roteiro sem as linhas de comentário
 const rel = (de, f) => path.relative(de, f).split(path.sep).join('/');
 const dentro = (base, f) => { const r = path.relative(base, f); return r && !r.startsWith('..') && !path.isAbsolute(r); };
@@ -204,7 +210,7 @@ const ANSI = /\x1b\[[0-9;?]*[A-Za-z]/g;
 function novaTarefa(t) {
   const id = `${Date.now().toString(36)}-${++seq}`;
   const tf = { id, fila: t.fila || 'producao', titulo: t.titulo, canal: t.canal || null, lote: t.lote || null, ids: t.ids || null, tipo: t.tipo,
-    estado: 'na-fila', criada: new Date().toISOString(), inicio: null, fim: null, ultima: '', log: path.join(TAREFAS, id + '.log'), exe: t.exe, args: t.args, cwd: t.cwd, entrada: t.entrada || null, depois: t.depois || null };
+    estado: 'na-fila', criada: new Date().toISOString(), inicio: null, fim: null, ultima: '', log: path.join(TAREFAS, id + '.log'), exe: t.exe, args: t.args, cwd: t.cwd, entrada: t.entrada || null, env: t.env || null, depois: t.depois || null };
   tarefas.push(tf);
   if (tarefas.length > 200) tarefas.splice(0, tarefas.length - 200);
   proxima();
@@ -225,7 +231,7 @@ function rodarTarefa(t) {
   const usaShell = WIN && t.exe === CFG.claude;
   const a = usaShell ? t.args.map((x) => `"${x.replace(/"/g, '\\"')}"`) : t.args;
   let p;
-  try { p = spawn(t.exe, a, { cwd: t.cwd, shell: usaShell, env: { ...process.env, FORCE_COLOR: '0' }, stdio: [t.entrada ? 'pipe' : 'ignore', 'pipe', 'pipe'] }); }
+  try { p = spawn(t.exe, a, { cwd: t.cwd, shell: usaShell, env: { ...process.env, FORCE_COLOR: '0', ...(t.env || {}) }, stdio: [t.entrada ? 'pipe' : 'ignore', 'pipe', 'pipe'] }); }
   catch (e) { out.end(String(e)); t.estado = 'falhou'; t.ultima = String(e.message); t.fim = new Date().toISOString(); proxima(); return; }
   t.proc = p;
   if (t.entrada) { p.stdin.on('error', () => {}); p.stdin.end(t.entrada); }
@@ -301,7 +307,8 @@ const FEITO = ['publicacao-ok', 'enviado-privado', 'agendado', 'postado'];
 const publicaProducao = (p) => ({ canal: p.canal, lote: p.lote, inicio: p.inicio, fim: p.fim, parado: !!p.parado, videos: Object.fromEntries(Object.entries(p.videos).map(([id, x]) => [id, { etapa: x.etapa, erro: x.erro }])) });
 const videoDoLote = (ld, id) => { statusDoLote(ld); return lerJSON(path.join(ld, 'serie.json'), { videos: [] }).videos.find((v) => v.id === id) || {}; };
 function tarefaClaude(o) {
-  return novaTarefa({ ...o, fila: 'claude', tipo: 'claude', exe: CFG.claude, args: ['-p', '--permission-mode', 'acceptEdits', '--allowedTools', ...FERRAMENTAS_CLAUDE], cwd: o.cwd });
+  // DARK_SHARK_SEM_ENVIO: lote.mjs e youtube.mjs recusam enviar, comentar e marcar postado (a regra não fica só no texto do pedido)
+  return novaTarefa({ ...o, fila: 'claude', tipo: 'claude', exe: CFG.claude, env: { DARK_SHARK_SEM_ENVIO: '1' }, args: ['-p', '--permission-mode', 'acceptEdits', '--allowedTools', ...FERRAMENTAS_CLAUDE], cwd: o.cwd });
 }
 function produzir(canalNome, lote, so) {
   const c = pastaCanal(canalNome), ld = pastaLote(c, lote), chave = `${canalNome}/${lote}`;
@@ -448,8 +455,11 @@ const rotas = {
     if (b.acao === 'postado') { if (!b.id) throw new Erro('Falta o vídeo'); extra.length = 0; extra.push(String(b.id)); if (b.yt) extra.push('--yt', b.yt); }
     if (b.acao === 'enviar' && b.forcar) extra.push('--forcar'); // QA falhou e o usuário confirmou que conferiu o vídeo
     if (b.acao === 'enviar') {
-      const u = uploadsHoje(canaisEm(RAIZ).filter((x) => x !== RAIZ)), n = [].concat(b.ids || []).length || 1;
-      if (u.n + n > u.limite && !b.mesmoAssim) throw new Erro(`Limite de envios de hoje: ${u.n}/${u.limite}. Zera às ${new Date(u.zeraEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.`, 429);
+      // quantos vão subir de fato: os pedidos (ou o lote todo) que estão prontos e ainda não estão no YouTube
+      statusDoLote(ld);
+      const pedidos = new Set([].concat(b.ids || [])), u = uploadsHoje(canaisEm(RAIZ).filter((x) => x !== RAIZ));
+      const n = videosDoLote(c, ld).videos.filter((v) => (!pedidos.size || pedidos.has(v.id)) && v.status === 'publicacao-ok' && !v.youtube).length;
+      if (n && u.n + n > u.limite && !b.mesmoAssim) throw new Erro(`Limite de envios de hoje: ${u.n}/${u.limite} já enviados, e este envio tem ${n} vídeo(s). Zera às ${new Date(u.zeraEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.`, 429);
     }
     const NOMES = { status: 'Atualizar status', narrar: 'Narrar', timing: 'Timing', render: 'Renderizar', qa: 'QA', enviar: 'Subir no YouTube', calendario: 'Montar calendário', postado: 'Marcar postado' };
     const rapida = ['status', 'calendario', 'postado'].includes(b.acao);
@@ -468,6 +478,7 @@ const rotas = {
   },
   'POST /api/roteiro/aprovar': (q, b) => {
     const c = pastaCanal(b.canal), ld = pastaLote(c, b.lote), s = path.join(ld, 'serie.json'), serie = lerJSON(s, null);
+    if (!Array.isArray(serie?.videos)) throw new Erro('Não consegui ler o serie.json deste lote agora: tente de novo em alguns segundos.', 409);
     const ids = new Set([].concat(b.ids || [])); let n = 0;
     for (const v of serie.videos) if (ids.has(v.id)) { if (b.aprovado === false) delete v.roteiroAprovado; else v.roteiroAprovado = true; if (b.molde !== undefined && ids.size === 1) { if (b.molde) v.molde = b.molde; else delete v.molde; } n++; }
     gravarJSON(s, serie, 1);
@@ -475,6 +486,7 @@ const rotas = {
   },
   'PUT /api/publicacao': (q, b) => {
     const c = pastaCanal(b.canal), ld = pastaLote(c, b.lote), s = path.join(ld, 'serie.json'), serie = lerJSON(s, null);
+    if (!Array.isArray(serie?.videos)) throw new Erro('Não consegui ler o serie.json deste lote agora: tente de novo em alguns segundos.', 409);
     const v = serie.videos.find((x) => x.id === b.id); if (!v) throw new Erro('Vídeo não encontrado', 404);
     const d = path.join(ld, `${v.id}-${v.slug}`), fp = path.join(d, 'publicacao', 'publicacao.json'), pub = lerJSON(fp, null);
     if (!pub) throw new Erro('Este vídeo ainda não tem publicacao.json (peça ao Claude para preparar a publicação).');

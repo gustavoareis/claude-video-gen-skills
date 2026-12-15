@@ -46,13 +46,43 @@ const opts = {}, pos = [];
 const FLAGS = new Set(['apagar', 'incluir-agendados', 'forcar', 'prontos']);
 for (let i = 0; i < resto.length; i++) { const a = resto[i]; if (!a.startsWith('--')) pos.push(a); else if (FLAGS.has(a.slice(2))) opts[a.slice(2)] = true; else opts[a.slice(2)] = resto[++i]; }
 if (!cmd || !arq) { console.log(fs.readFileSync(new URL(import.meta.url), 'utf8').split('\nimport')[0]); process.exit(cmd ? 1 : 0); }
-let SERIE, LOTE, serie;
-const usarLote = (f) => { SERIE = path.resolve(f); LOTE = path.dirname(SERIE); serie = JSON.parse(fs.readFileSync(SERIE, 'utf8')); };
+let SERIE, LOTE, serie, base; // base = o serie.json como estava no disco na última leitura/gravação deste processo
+const copia = (o) => JSON.parse(JSON.stringify(o));
+const usarLote = (f) => { SERIE = path.resolve(f); LOTE = path.dirname(SERIE); serie = JSON.parse(fs.readFileSync(SERIE, 'utf8')); base = copia(serie); };
+// grava sem deixar o arquivo pela metade (outro processo pode estar lendo): escreve ao lado e troca
+function gravarAtomico(f, texto) {
+  const tmp = `${f}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, texto);
+  try { fs.renameSync(tmp, f); } catch { fs.writeFileSync(f, texto); fs.rmSync(tmp, { force: true }); } // Windows: arquivo aberto por outro programa
+}
+// Traz para a memória o que OUTROS mudaram no serie.json desde a nossa leitura (o Claude marcando "stills-ok", o app
+// aprovando roteiro, mudando a data...). Um render longo segura o lote na memória; sem isto, ao gravar no fim ele
+// apagaria essas mudanças. Campo que este processo também mudou: vale o nosso (é a mudança mais nova).
+const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+function mesclarDoDisco() {
+  if (!SERIE) return;
+  let disco; try { disco = JSON.parse(fs.readFileSync(SERIE, 'utf8')); } catch { return; } // ilegível agora: fica o nosso
+  if (!Array.isArray(disco?.videos)) return;
+  const mesclar = (mem, ant, dsk, pular = []) => {
+    for (const k of new Set([...Object.keys(ant), ...Object.keys(dsk)])) {
+      if (pular.includes(k) || igual(ant[k], dsk[k]) || !igual(mem[k], ant[k])) continue; // ninguém mudou, ou nós mudamos
+      if (dsk[k] === undefined) delete mem[k]; else mem[k] = copia(dsk[k]);
+    }
+  };
+  mesclar(serie, base, disco, ['videos']);
+  const ant = new Map(base.videos.map((v) => [v.id, v])), dsk = new Map(disco.videos.map((v) => [v.id, v]));
+  for (const v of serie.videos) if (dsk.has(v.id)) mesclar(v, ant.get(v.id) || {}, dsk.get(v.id));
+  serie.videos = serie.videos.filter((v) => dsk.has(v.id) || !ant.has(v.id)); // tirado do lote por outro: sai
+  for (const d of disco.videos) if (!serie.videos.some((v) => v.id === d.id)) serie.videos.push(copia(d)); // vídeo novo no lote
+  base = copia(disco);
+}
 const ehCanal = (f) => fs.existsSync(path.join(f, 'lotes')) && !fs.existsSync(path.join(f, 'serie.json'));
 if (cmd !== 'historico' && !(cmd === 'limpar' && ehCanal(arq))) {
   usarLote(fs.existsSync(arq) && fs.statSync(arq).isDirectory() ? path.join(arq, 'serie.json') : arq); // aceita o serie.json ou a pasta do lote
 }
-const salvar = () => { fs.writeFileSync(SERIE, JSON.stringify(serie, null, 1) + '\n'); sincronizar(); };
+const salvar = () => { mesclarDoDisco(); gravarAtomico(SERIE, JSON.stringify(serie, null, 1) + '\n'); base = copia(serie); sincronizar(); };
+// o app roda o Claude com DARK_SHARK_SEM_ENVIO=1: subir vídeo ou marcar como postado é sempre um clique do usuário
+const travarEnvio = (o) => { if (process.env.DARK_SHARK_SEM_ENVIO) { console.log(`Recusado: "${o}" não roda dentro de uma tarefa do Claude pelo app. Quem sobe é o usuário, no botão Subir.`); process.exit(5); } };
 const ids = opts.ids ? new Set(opts.ids.split(',').map((s) => s.trim())) : null;
 const alvo = () => serie.videos.filter((v) => !ids || ids.has(v.id));
 const dir = (v) => path.join(LOTE, `${v.id}-${v.slug}`);
@@ -118,6 +148,7 @@ function estado(v) {
 }
 
 function status() {
+  mesclarDoDisco(); // o status "stills-ok" que o Claude acabou de gravar conta no cálculo
   const linhas = serie.videos.map((v) => {
     const e = estado(v); v.status = e;
     const d = voz(v) ? dur(path.join(dir(v), voz(v))) : null, t = total(v), n = nFrames(v);
@@ -162,7 +193,16 @@ function configVoz() { // --voz/--estilo > serie.json (voz, estiloVoz) > canal.m
   return { voz: opts.voz || serie.voz || linha(/^-\s*Voz[^:\n]*:\s*(.+)$/im), estilo: opts.estilo || serie.estiloVoz || linha(/^-\s*Estilo da voz:\s*(.+)$/im), modelo: opts.modelo || serie.modeloVoz || linha(/^-\s*Engine da voz:\s*(.+)$/im) };
 }
 
+// endereço do Voice Studio: VOICESTUDIO_URL, senão o "voiceStudio" do <pastaDosCanais>/.painel/config.json (o mesmo que o app usa);
+// os filhos (voz.mjs, scripts da video-animado) herdam pela variável
+function enderecoVoiceStudio() {
+  if (process.env.VOICESTUDIO_URL) return;
+  const canal = canalDe(LOTE), cfg = canal ? lerJSON(path.join(path.dirname(canal), '.painel', 'config.json'), {}) : {};
+  if (cfg.voiceStudio) process.env.VOICESTUDIO_URL = String(cfg.voiceStudio);
+}
+
 function narrar() {
+  enderecoVoiceStudio();
   const cfg = configVoz();
   const kits = alvo().filter((v) => !animado(v)), anim = alvo().filter(animado);
   if (anim.length) narrarAnimados(anim, cfg);
@@ -235,6 +275,7 @@ function render() {
   if (!fila.length) { console.log('Nada para renderizar: marque os vídeos aprovados com "status": "stills-ok" no serie.json (ou passe --ids).'); return; }
   log(`render do lote: ${fila.map((v) => v.id).join(', ')}`);
   for (const v of fila) {
+    mesclarDoDisco();
     if (animado(v)) { renderAnimado(v); continue; }
     const t = total(v), vz = voz(v);
     if (!t || !vz) { log(`${v.id}: sem timing ou sem voz, pulando`); continue; }
@@ -372,8 +413,12 @@ const jaEnviado = (v) => !!(v.postado || lerJSON(path.join(dir(v), 'publicacao',
 // distribui os vídeos da fila nos próximos horários livres do canal; devolve as linhas da tabela do calendário
 function agendar(fila) {
   const cfg = agendaDoCanal();
-  const yt = (opts.yt ? opts.yt.split(',') : cfg.horas.length ? cfg.horas : ['18:00']).map((x) => x.trim());
-  const porDia = +(opts['por-dia'] || cfg.porDia || yt.length);
+  const yt = [...new Set((opts.yt ? opts.yt.split(',') : cfg.horas.length ? cfg.horas : ['18:00']).map((x) => x.trim()).filter(Boolean))].sort();
+  let porDia = Math.max(1, Math.floor(+(opts['por-dia'] || cfg.porDia || yt.length)) || 1);
+  if (porDia > yt.length) { // nunca dois vídeos no mesmo dia e hora: um horário por vídeo
+    console.log(`AVISO: ${porDia} vídeo(s) por dia, mas só ${yt.length} horário(s) (${yt.join(', ')}). Usando ${yt.length} por dia; para mais, ponha mais horários em "- Horários:" no canal.md (ex.: 12:00, 18:00) ou passe --yt.`);
+    porDia = yt.length;
+  }
   const fuso = opts.fuso || '-03:00';
   const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sab'];
   const pular = new Set((opts.pular || '').split(',').map((s) => s.trim().slice(0, 3).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')).filter(Boolean));
@@ -461,8 +506,8 @@ function sincronizar() {
     }
   }
   h.videos.sort((a, b) => b.chave.localeCompare(a.chave));
-  fs.writeFileSync(fh, JSON.stringify(h, null, 1) + '\n');
-  fs.writeFileSync(path.join(canal, 'historico.md'), historicoMd(h, canal));
+  gravarAtomico(fh, JSON.stringify(h, null, 1) + '\n');
+  gravarAtomico(path.join(canal, 'historico.md'), historicoMd(h, canal));
 }
 
 function historicoMd(h, canal) {
@@ -484,6 +529,7 @@ function historicoMd(h, canal) {
 }
 
 function postado() {
+  travarEnvio('postado');
   const id = pos[0], v = serie.videos.find((x) => x.id === id || x.slug === id);
   if (!v) { console.log(`Vídeo "${id}" não está neste lote (ids: ${serie.videos.map((x) => x.id).join(', ')})`); process.exit(1); }
   if (opts.yt && !ytId(opts.yt)) { console.log('Link do YouTube não reconhecido: ' + opts.yt); process.exit(1); }
@@ -509,6 +555,7 @@ function registrar(v, reg) {
 }
 
 function enviar() {
+  travarEnvio('enviar');
   const yt = opts.youtube ? path.resolve(opts.youtube) : path.resolve(AQUI, '../../canal-publicacao/tools/youtube.mjs');
   if (!fs.existsSync(yt)) { console.log(`Não achei ${yt} (skill canal-publicacao). Passe --youtube <caminho do youtube.mjs>.`); process.exit(1); }
   const canal = canalDe(LOTE), extra = canal ? ['--canal', canal] : [];
@@ -535,7 +582,8 @@ function enviar() {
     const saida = (r.stdout || '') + (r.stderr || '');
     process.stdout.write(saida); fs.appendFileSync(path.join(LOTE, 'lote.log'), saida + '\n');
     const novo = lerJSON(fy, null);
-    if (r.status || !novo?.id) {
+    if (r.status && novo?.id) log(`${v.id}: o vídeo subiu, mas um passo depois falhou (código ${r.status}): confira capa, playlist e comentário acima`);
+    if (!novo?.id) {
       log(`${v.id}: envio FALHOU`);
       if (r.status === 3 || /cota|login|limite de uploads/i.test(saida)) { log('parando o envio: resolva o problema acima e rode de novo (os já enviados não sobem de novo)'); break; }
       continue;

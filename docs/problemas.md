@@ -23,6 +23,8 @@ node $HOME\.claude\skills\canal-painel\tools\verificar.mjs
 | Painel sem receita | o canal foi conectado antes da permissão de receita, ou ainda não é monetizado | **Canais → Reconectar (ver receita)** |
 | A porta 3901 já está em uso | a Central já está aberta | o atalho só abre o navegador de novo; para outra porta: `app.mjs --porta 3902` |
 | Render lento ou "playwright não encontrado" | o Playwright não foi instalado na pasta dos canais | `cd $HOME\canais; npm i playwright; npx playwright install chromium-headless-shell` |
+| "AVISO: 2 vídeo(s) por dia, mas só 1 horário(s)" no calendário | a frequência do `canal.md` pede mais vídeos por dia do que horários | ponha um horário por vídeo em **Horários** (ex.: `12:00, 18:00`); até lá, o calendário usa um vídeo por horário e nunca repete a hora |
+| Tarefa do Claude termina com "Recusado: enviar" (código 5) | o Claude pelo app tentou subir ou marcar postado, o que é travado de propósito | nada a corrigir: suba pelo botão **Subir** |
 | Disco cheio | frames dos vídeos já postados | `lote.mjs limpar <canal>` e depois `--apagar` (veja [como-usar.md](como-usar.md)) |
 
 ## Onde olhar

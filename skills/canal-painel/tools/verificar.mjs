@@ -50,7 +50,8 @@ export async function verificar(raiz = path.join(os.homedir(), 'canais')) {
   if (velhas.length) add('Skills', 'Skills de versões antigas', false, velhas.join(', '), 'Rode o instalar.ps1: ele tira essas pastas (guarda uma cópia em ~/.claude/skills-backup).', false);
 
   // ---------- Voice Studio ----------
-  const vs = (process.env.VOICESTUDIO_URL || `http://localhost:${process.env.OMNIVOICE_PORT || 3900}`).replace(/\/$/, '');
+  let cfgVs = null; try { cfgVs = JSON.parse(fs.readFileSync(path.join(raiz, '.painel', 'config.json'), 'utf8')).voiceStudio; } catch {} // o mesmo do app
+  const vs = String(process.env.VOICESTUDIO_URL || cfgVs || `http://localhost:${process.env.OMNIVOICE_PORT || 3900}`).replace(/\/$/, '');
   let vsOk = false;
   try { vsOk = (await fetch(vs + '/v1/audio/voices', { signal: AbortSignal.timeout(2500) })).ok; } catch {}
   add('Voz', 'Voice Studio aberto', vsOk, vsOk ? `respondendo em ${vs}` : `não respondeu em ${vs}`, 'Abra o Voice Studio (Menu Iniciar). Ele precisa estar aberto enquanto os vídeos são narrados. Download: https://voicestudio.sh/pt-BR/');

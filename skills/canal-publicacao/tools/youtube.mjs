@@ -178,7 +178,11 @@ async function enviarArquivo(canal, arquivo, meta) {
   } finally { fs.closeSync(fd); }
 }
 
+// o app roda o Claude com DARK_SHARK_SEM_ENVIO=1: publicar no YouTube é sempre um clique do usuário
+const travarEnvio = (o) => { if (process.env.DARK_SHARK_SEM_ENVIO) sair(`Recusado: "${o}" não roda dentro de uma tarefa do Claude pelo app. Quem sobe é o usuário, no botão Subir.`, 5); };
+
 async function enviar() {
+  travarEnvio('enviar');
   const proj = path.resolve(pos[0] || sair('Uso: enviar <projeto>'));
   const canal = acharCanal(proj);
   const fp = path.join(proj, 'publicacao', 'publicacao.json'), p = lerJSON(fp, null);
@@ -212,6 +216,7 @@ async function enviar() {
   const url = horizontal ? `https://www.youtube.com/watch?v=${r.id}` : `https://www.youtube.com/shorts/${r.id}`;
   const reg = { id: r.id, url, status: status.privacyStatus, publicaEm: status.publishAt || (status.privacyStatus === 'public' ? new Date().toISOString() : null), enviadoEm: new Date().toISOString(), avisos: [] };
   if (r.status?.uploadStatus === 'rejected' || r.status?.rejectionReason) reg.avisos.push(`YouTube rejeitou: ${r.status.rejectionReason}`);
+  gravar(fy, reg); // já está no YouTube: registra antes de qualquer outro passo, para uma queda aqui não fazer subir de novo
   console.log(`Enviado: ${url}${agendar ? ` · agendado para ${p.agendamento.youtube}` : ` · ${status.privacyStatus}`}`);
   // capa: horizontal 1280x720 no vídeo longo; vertical no Short (Shorts nem sempre aceitam capa pela API; o canal precisa ter o telefone verificado)
   const capaRel = horizontal ? p.capa?.horizontal : p.capa?.vertical;
@@ -246,6 +251,7 @@ async function comentarVideo(canal, id, texto, reg) {
 }
 
 async function comentar() {
+  travarEnvio('comentar');
   const proj = path.resolve(pos[0] || sair('Uso: comentar <projeto>'));
   const canal = acharCanal(proj);
   const p = lerJSON(path.join(proj, 'publicacao', 'publicacao.json'), {}), fy = path.join(proj, 'publicacao', 'youtube.json'), reg = lerJSON(fy, null);
