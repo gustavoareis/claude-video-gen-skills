@@ -7,6 +7,9 @@
 //   node youtube.mjs comentar <projeto> [--canal <pasta>]           publica o comentário (para vídeos já públicos)
 //   node youtube.mjs metricas <pastaDoCanal> [--dias 90] [--sem-retencao]
 //                                                                   Analytics dos vídeos do historico.json → pesquisa/<data>-metricas.md
+//   node youtube.mjs diario   <pastaDoCanal> [--dias 730]           série diária do canal (views, tempo de exibição, inscritos e,
+//                                                                   se o canal tem a permissão, receita estimada do AdSense em R$)
+//                                                                   → pesquisa/canal-diario.json (o app do canal-painel lê daqui)
 //
 // Credenciais (fora do git):
 //   - cliente OAuth "App para computador" do Google Cloud: client_secret.json na pasta desta skill,
@@ -27,7 +30,8 @@ const args = process.argv.slice(2), cmd = args[0];
 const FLAGS = new Set(['forcar', 'sem-retencao']);
 const opts = {}, pos = [];
 for (let i = 1; i < args.length; i++) { const a = args[i]; if (!a.startsWith('--')) { pos.push(a); continue; } const k = a.slice(2); opts[k] = FLAGS.has(k) ? true : args[++i]; }
-const ESCOPOS = ['https://www.googleapis.com/auth/youtube.upload', 'https://www.googleapis.com/auth/youtube.force-ssl', 'https://www.googleapis.com/auth/yt-analytics.readonly'];
+// yt-analytics-monetary.readonly = receita estimada (AdSense) no diario; logins feitos antes dela continuam valendo, só sem receita
+const ESCOPOS = ['https://www.googleapis.com/auth/youtube.upload', 'https://www.googleapis.com/auth/youtube.force-ssl', 'https://www.googleapis.com/auth/yt-analytics.readonly', 'https://www.googleapis.com/auth/yt-analytics-monetary.readonly'];
 const lerJSON = (f, def) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return def; } };
 const gravar = (f, o) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(o, null, 2) + '\n'); };
 const hoje = () => new Date().toISOString().slice(0, 10);
@@ -131,7 +135,8 @@ async function quem(canalArg) {
   const canal = path.resolve(canalArg || pos[0] || sair('Uso: quem <pastaDoCanal>'));
   const j = await api(canal, YT + 'channels', { params: { part: 'snippet,statistics', mine: 'true' } });
   const ch = j.items?.[0]; if (!ch) sair('A conta autorizada não tem canal do YouTube.');
-  const info = { id: ch.id, titulo: ch.snippet.title, handle: ch.snippet.customUrl || '', inscritos: ch.statistics.subscriberCount, videos: ch.statistics.videoCount, em: new Date().toISOString() };
+  const info = { id: ch.id, titulo: ch.snippet.title, handle: ch.snippet.customUrl || '', inscritos: ch.statistics.subscriberCount, videos: ch.statistics.videoCount,
+    views: ch.statistics.viewCount, foto: ch.snippet.thumbnails?.medium?.url || ch.snippet.thumbnails?.default?.url || '', em: new Date().toISOString() };
   gravar(path.join(pastaYT(canal), 'canal.json'), info);
   console.log(`Conectado: ${info.titulo} ${info.handle} (${info.id}) · ${info.inscritos} inscritos · ${info.videos} vídeos`);
   const cm = path.join(canal, 'canal.md'), nome = (/^#\s*(.+)/m.exec(fs.existsSync(cm) ? fs.readFileSync(cm, 'utf8') : '') || [])[1]?.trim();
@@ -367,6 +372,32 @@ async function metricas() {
   console.log(`Salvo em ${saida}.md e .json`);
 }
 
-const cmds = { login, quem: () => quem(), enviar, comentar, metricas };
+// ---------- série diária do canal (painel) ----------
+async function diario() {
+  const canal = path.resolve(pos[0] || sair('Uso: diario <pastaDoCanal> [--dias 730]'));
+  const dias = Math.min(Math.max(+(opts.dias || 730), 7), 1800);
+  await quem(canal); // atualiza canal.json (inscritos, foto)
+  const fim = hoje(), inicio = new Date(Date.now() - (dias - 1) * 864e5).toISOString().slice(0, 10);
+  const base = { ids: 'channel==MINE', startDate: inicio, endDate: fim, dimensions: 'day', sort: 'day' };
+  const M = 'views,estimatedMinutesWatched,subscribersGained,subscribersLost';
+  let receita = 'ok', linhas;
+  try {
+    linhas = linhasRel(await api(canal, YA, { params: { ...base, metrics: M + ',estimatedRevenue', currency: 'BRL' } }));
+  } catch (e) {
+    if (e.status !== 403 && e.status !== 400) throw e;
+    receita = e.status === 403 ? 'sem-permissao' : 'indisponivel'; // login antigo (sem a permissão de receita) ou canal sem monetização
+    linhas = linhasRel(await api(canal, YA, { params: { ...base, metrics: M } }));
+  }
+  const serie = linhas.map((l) => ({ dia: l.day, views: l.views ?? 0, minutos: l.estimatedMinutesWatched ?? 0, ganhos: l.subscribersGained ?? 0, perdidos: l.subscribersLost ?? 0, receita: l.estimatedRevenue ?? null }));
+  const f = path.join(canal, 'pesquisa', 'canal-diario.json');
+  gravar(f, { em: new Date().toISOString(), inicio, fim, receita, moeda: 'BRL', serie });
+  const soma = (k, n) => serie.slice(-n).reduce((s, x) => s + (x[k] || 0), 0);
+  console.log(`Últimos 28 dias: ${fmt(soma('views', 28))} views, ${fmt(soma('minutos', 28) / 60)} h assistidas, ${soma('ganhos', 28) - soma('perdidos', 28)} inscritos${receita === 'ok' ? `, R$ ${soma('receita', 28).toFixed(2).replace('.', ',')} de receita estimada` : ''}.`);
+  if (receita === 'sem-permissao') console.log('Sem receita: o login deste canal é de antes da permissão de receita. Para ver o AdSense, rode o login de novo.');
+  if (receita === 'indisponivel') console.log('Sem receita: o YouTube não devolveu receita para este canal (canal ainda não monetizado?).');
+  console.log(`Salvo em ${f}`);
+}
+
+const cmds = { login, quem: () => quem(), enviar, comentar, metricas, diario };
 if (!cmds[cmd]) { console.log(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\nimport')[0]); process.exit(cmd ? 1 : 0); }
 cmds[cmd]().catch((e) => { console.error(e.message); process.exit(1); });

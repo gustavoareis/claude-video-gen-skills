@@ -94,7 +94,9 @@ Escolha as ideias (prioridade alta primeiro, variando tema e formato), crie `lot
 
 ### 2. Roteiros (uma aprovação)
 
-Escreva todos os roteiros seguindo a Etapa 3 da skill de cada formato (duração do formato ou a duração-alvo da pesquisa). Escolha o **molde do gancho** de cada um (pela recomendação do relatório da semana, se houver) e grave em `"molde"` no `serie.json`. Variedade: no máximo 2 vídeos com o mesmo molde a cada 7, a não ser que o relatório mostre um molde muito acima dos outros (aí até 3), e a 1ª frase precisa mesmo ser daquele tipo. Mostre tudo numa resposta: para cada vídeo, título, molde, roteiro num bloco, palavras e duração estimada. Pergunte se aprova ou o que mudar (o usuário pode citar pelo número). Ajuste só os pedidos.
+Escreva todos os roteiros seguindo a Etapa 3 da skill de cada formato (duração do formato ou a duração-alvo da pesquisa). Escolha o **molde do gancho** de cada um (pela recomendação do relatório da semana, se houver) e grave em `"molde"` no `serie.json`. Variedade: no máximo 2 vídeos com o mesmo molde a cada 7, a não ser que o relatório mostre um molde muito acima dos outros (aí até 3), e a 1ª frase precisa mesmo ser daquele tipo. Mostre tudo numa resposta: para cada vídeo, título, molde, roteiro num bloco, palavras e duração estimada. Pergunte se aprova ou o que mudar (o usuário pode citar pelo número). Ajuste só os pedidos. Quando aprovar, grave `"roteiroAprovado": true` em cada vídeo do `serie.json`.
+
+**Pelo app (Central dos Canais, skill `canal-painel`):** o usuário revisa, edita e aprova os roteiros na aba Produção → Revisar roteiros, que grava `"roteiroAprovado": true`. Chamado pelo app com "+ Novo lote", você para depois de escrever os roteiros (sem mostrar nem perguntar). Chamado com "Continuar", siga do passo 3 em diante só com os vídeos de `roteiroAprovado: true` e não reescreva o texto aprovado. Pelo app, o passo 7 não tem aprovação na conversa: o usuário confere título e capa em Fila de upload → Editar SEO, e só ele sobe (botão Subir).
 
 ### 3. Projetos + narrações (Voice Studio, sem o usuário)
 

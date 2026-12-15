@@ -1,0 +1,481 @@
+// Central dos Canais: app local (só neste PC) com abas Ideias, Canais, Produção e Painel. Os botões rodam as
+// ferramentas das outras skills numa fila de tarefas; o que pede criatividade (roteiros, publicação, pesquisa)
+// vai para o Claude Code em modo não interativo (claude -p), que para nos pontos em que você aprova.
+//
+//   node app.mjs [<pastaDosCanais>] [--porta 3901] [--nao-abrir]
+//
+// Padrão: ~/canais. Abre http://127.0.0.1:3901 no navegador. Feche com Ctrl+C (as tarefas em andamento param).
+// Configuração opcional em <pastaDosCanais>/.painel/config.json:
+//   { "porta": 3901, "limiteUploads": 6, "claude": "claude", "voiceStudio": "http://127.0.0.1:3900" }
+// Os logs das tarefas ficam em <pastaDosCanais>/.painel/tarefas/.
+//
+// Segurança: escuta só em 127.0.0.1, confere o Host e exige o código da sessão (gerado a cada início) em toda
+// chamada; não serve arquivo fora da pasta dos canais. Nada é enviado ao YouTube sem você clicar em "Subir".
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import http from 'node:http';
+import crypto from 'node:crypto';
+import { spawn, spawnSync } from 'node:child_process';
+import { AQUI, canaisEm, lerCanal, lerJSON, hoje } from './dados.mjs';
+
+const args = process.argv.slice(2), opts = {}, pos = [];
+for (let i = 0; i < args.length; i++) { const a = args[i]; if (!a.startsWith('--')) pos.push(a); else if (a === '--nao-abrir') opts.naoAbrir = true; else opts[a.slice(2)] = args[++i]; }
+if (pos[0] === 'ajuda' || opts.ajuda !== undefined) { console.log(fs.readFileSync(new URL(import.meta.url), 'utf8').split('\nimport')[0]); process.exit(0); }
+
+const RAIZ = path.resolve(pos[0] || path.join(os.homedir(), 'canais'));
+fs.mkdirSync(RAIZ, { recursive: true });
+const PAINEL = path.join(RAIZ, '.painel'), TAREFAS = path.join(PAINEL, 'tarefas');
+fs.mkdirSync(TAREFAS, { recursive: true });
+const CFG = { porta: 3901, limiteUploads: 6, claude: 'claude', voiceStudio: process.env.VOICE_STUDIO_URL || 'http://127.0.0.1:3900', ...lerJSON(path.join(PAINEL, 'config.json'), {}) };
+const PORTA = +(opts.porta || CFG.porta);
+const WIN = process.platform === 'win32';
+const CODIGO = crypto.randomBytes(18).toString('hex');
+const UI = path.resolve(AQUI, '../app');
+
+const SK = path.resolve(AQUI, '../..');
+const ferramenta = (s, f) => path.join(SK, s, 'tools', f);
+const LOTE = ferramenta('canal-producao', 'lote.mjs'), YT = ferramenta('canal-pesquisa', 'yt.mjs'), YTA = ferramenta('canal-publicacao', 'youtube.mjs');
+const VALIDAR = ferramenta('canal-publicacao', 'validar.mjs'), SEMANA = ferramenta('canal-painel', 'semana.mjs');
+const { moldeDaFrase, primeiraFrase, MOLDES } = await import(new URL('../../canal-producao/tools/moldes.mjs', import.meta.url))
+  .catch(() => ({ moldeDaFrase: () => null, primeiraFrase: (s) => String(s || '').split(/(?<=[.!?])\s/)[0], MOLDES: {} }));
+
+const temClaude = (() => { const r = spawnSync(WIN ? 'where' : 'which', [CFG.claude], { encoding: 'utf8' }); return r.status === 0; })();
+
+// ---------- utilidades ----------
+const ler = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
+const gravarJSON = (f, o, ind = 2) => fs.writeFileSync(f, JSON.stringify(o, null, ind) + '\n');
+const rel = (de, f) => path.relative(de, f).split(path.sep).join('/');
+const dentro = (base, f) => { const r = path.relative(base, f); return r && !r.startsWith('..') && !path.isAbsolute(r); };
+const sem = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+const slug = (s) => sem(s).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+class Erro extends Error { constructor(msg, status = 400) { super(msg); this.status = status; } }
+
+function pastaCanal(c) {
+  const p = path.resolve(RAIZ, String(c || ''));
+  if (!c || path.dirname(p) !== RAIZ || !fs.existsSync(p)) throw new Erro(`Canal "${c}" não existe em ${RAIZ}`, 404);
+  return p;
+}
+function pastaLote(canal, lote) {
+  const p = path.join(canal, 'lotes', String(lote || ''));
+  if (!lote || path.dirname(p) !== path.join(canal, 'lotes') || !fs.existsSync(path.join(p, 'serie.json'))) throw new Erro(`Lote "${lote}" não existe`, 404);
+  return p;
+}
+function abrirNoSistema(alvo) {
+  const [c, a] = WIN ? ['cmd', ['/c', 'start', '""', alvo]] : process.platform === 'darwin' ? ['open', [alvo]] : ['xdg-open', [alvo]];
+  try { spawn(c, a, { detached: true, stdio: 'ignore', windowsVerbatimArguments: WIN }).unref(); } catch {}
+}
+function abrirPasta(p) {
+  if (WIN) { try { spawn('explorer.exe', [p], { detached: true, stdio: 'ignore' }).unref(); } catch {} } else abrirNoSistema(p);
+}
+
+// ---------- canal.md (perfil) ----------
+const CAMPOS = ['Nicho', 'Público', 'Formato', 'Persona', 'Voz (Voice Studio)', 'Estilo da voz', 'Tom', 'Plataformas', 'Frequência', 'Horários',
+  'Conteúdo para crianças (YouTube)', 'Hashtags fixas', 'Palavras-chave do nicho', 'Concorrentes de referência', 'Evitar'];
+function lerPerfil(canal) {
+  const t = ler(path.join(canal, 'canal.md')), campos = {};
+  for (const l of t.split('\n')) { const m = /^-\s*([^:]+?):\s*(.*)$/.exec(l); if (m) campos[m[1].trim()] = m[2].trim(); }
+  return { nome: (/^#\s*(.+)/m.exec(t) || [])[1]?.trim() || path.basename(canal), campos };
+}
+function gravarPerfil(canal, nome, campos) {
+  const f = path.join(canal, 'canal.md');
+  let linhas = ler(f).split('\n');
+  if (!linhas.some((l) => /^#\s/.test(l))) linhas = [`# ${nome || path.basename(canal)}`, ...linhas.filter(Boolean)];
+  if (nome) linhas = linhas.map((l) => (/^#\s/.test(l) ? `# ${String(nome).replace(/\n/g, ' ').trim()}` : l));
+  for (const [k, v0] of Object.entries(campos || {})) {
+    const v = String(v0 ?? '').replace(/\s*\n\s*/g, ' ').trim(), i = linhas.findIndex((l) => new RegExp(`^-\\s*${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*:`).test(l));
+    if (i >= 0) linhas[i] = `- ${k}: ${v}`;
+    else if (v) { // campo novo: depois do último "- Campo:", ou logo abaixo do título
+      let j = -1; linhas.forEach((l, x) => { if (/^-\s*[^:]+:/.test(l)) j = x; });
+      if (j < 0) j = linhas.findIndex((l) => /^#\s/.test(l));
+      linhas.splice(j + 1, 0, `- ${k}: ${v}`);
+    }
+  }
+  fs.writeFileSync(f, linhas.join('\n').replace(/\n*$/, '\n'));
+}
+
+// ---------- pauta.md ----------
+const CAB_PAUTA = ['| # | Ideia (título provisório) | Gancho (1ª frase) | Formato | Padrão de origem (dado) | Prioridade | Status |', '|---|---|---|---|---|---|---|'];
+function lerPautaLinhas(canal) {
+  const linhas = ler(path.join(canal, 'pauta.md')).split('\n'), cab = linhas.find((l) => l.trim().startsWith('|') && /prioridade/i.test(l));
+  if (!cab) return [];
+  const cols = cab.split('|').map(sem), col = (c, nome) => c[cols.findIndex((x) => x.startsWith(nome))]?.trim() || '';
+  return linhas.filter((l) => /^\|\s*\d+\s*\|/.test(l)).map((l) => { const c = l.split('|'); return { n: +c[1], ideia: col(c, 'ideia'), gancho: col(c, 'gancho'), formato: col(c, 'formato'), prioridade: col(c, 'prioridade'), status: col(c, 'status') || 'ideia' }; });
+}
+function adicionarPauta(canal, b) {
+  const f = path.join(canal, 'pauta.md'), cel = (s) => String(s ?? '').replace(/\|/g, '/').replace(/\s+/g, ' ').trim();
+  if (!cel(b.ideia)) throw new Erro('Escreva a ideia (um título seu, não o do vídeo de referência).');
+  let linhas = ler(f).split('\n');
+  if (!linhas.some((l) => /prioridade/i.test(l) && l.trim().startsWith('|'))) linhas = [`# Pauta — ${lerPerfil(canal).nome}`, '', ...CAB_PAUTA, ...(linhas.join('').trim() ? ['', ...linhas] : [])];
+  const nums = lerPautaLinhas(canal).map((x) => x.n), n = (nums.length ? Math.max(...nums) : 0) + 1;
+  const ini = linhas.findIndex((l) => l.trim().startsWith('|') && /prioridade/i.test(l));
+  let fim = ini; while (fim + 1 < linhas.length && linhas[fim + 1].trim().startsWith('|')) fim++;
+  linhas.splice(fim + 1, 0, `| ${n} | ${cel(b.ideia)} | ${cel(b.gancho)} | ${cel(b.formato)} | ${cel(b.origem)} | ${cel(b.prioridade || 'média')} | ideia |`);
+  fs.writeFileSync(f, linhas.join('\n').replace(/\n*$/, '\n'));
+  return n;
+}
+
+// ---------- produção: lotes e vídeos ----------
+const PROD = ['ideia', 'roteiro', 'aguardando-voz', 'voz-ok', 'timing-ok', 'stills-ok', 'renderizando', 'frames-ok', 'erro'];
+const PROGRESSO = { ideia: 0, roteiro: 12, 'aguardando-voz': 22, 'voz-ok': 32, 'timing-ok': 42, 'stills-ok': 55, renderizando: 65, 'frames-ok': 85, pronto: 90, 'publicacao-ok': 96, 'enviado-privado': 100, agendado: 100, postado: 100, erro: 0 };
+function roteiroDe(dirV, projeto) {
+  const cands = [path.join(dirV, 'work', 'script.txt'), ...(projeto ? [path.join(projeto, 'roteiro.txt'), path.join(projeto, 'roteiro.md')] : [])];
+  const f = cands.find((x) => fs.existsSync(x));
+  if (f) return { arquivo: f, texto: ler(f), editavel: true };
+  if (projeto) { // modos da video-animado que guardam as falas em JSON: mostra, mas edição é no projeto
+    for (const j of ['voice/script.json', 'lines.json', 'roteiro.json']) {
+      const d = lerJSON(path.join(projeto, j), null); if (!d) continue;
+      const falas = (Array.isArray(d) ? d : d.falas || d.lines || d.linhas || d.cenas || []).map((x) => (typeof x === 'string' ? x : x.texto || x.text || x.fala || '')).filter(Boolean);
+      if (falas.length) return { arquivo: path.join(projeto, j), texto: falas.join('\n'), editavel: false };
+    }
+  }
+  return null;
+}
+function videosDoLote(canal, loteDir) {
+  const serie = lerJSON(path.join(loteDir, 'serie.json'), { videos: [] }), lote = path.basename(loteDir);
+  const pend = ler(path.join(loteDir, 'pendencias.md')).trim();
+  return { lote, canal: path.basename(canal), titulo: serie.canal || '', pendencias: pend, videos: (serie.videos || []).map((v) => {
+    const d = path.join(loteDir, `${v.id}-${v.slug}`), proj = v.projeto ? path.resolve(loteDir, v.projeto) : null;
+    const pub = lerJSON(path.join(d, 'publicacao', 'publicacao.json'), null), yt = lerJSON(path.join(d, 'publicacao', 'youtube.json'), null);
+    const qa = lerJSON(path.join(d, 'out', 'qa.json'), null);
+    const mp4 = fs.existsSync(path.join(d, 'out')) ? fs.readdirSync(path.join(d, 'out')).find((f) => f.endsWith('.mp4')) : null;
+    const pubDir = path.join(d, 'publicacao'), capas = fs.existsSync(pubDir) ? fs.readdirSync(pubDir).filter((f) => /^capa-vertical.*\.(jpg|png)$/i.test(f)).sort() : [];
+    let capa = pub?.capa?.vertical ? path.join(d, pub.capa.vertical) : capas[0] ? path.join(pubDir, capas[0]) : null;
+    if (!capa) { const c = path.join(d, 'publicacao', 'candidatos.jpg'); if (fs.existsSync(c)) capa = c; }
+    const rt = roteiroDe(d, proj), frase = rt ? primeiraFrase(rt.texto) : '';
+    const total = +(/TOTAL = (\d+)/.exec(ler(path.join(d, 'web', 'timing.js'))) || [])[1] || null;
+    const frames = fs.existsSync(path.join(d, 'frames')) ? fs.readdirSync(path.join(d, 'frames')).filter((f) => /^f\d{4}\.jpg$/.test(f)).length : 0;
+    const status = v.status || 'ideia';
+    let progresso = PROGRESSO[status] ?? 0;
+    if (status === 'renderizando' && total) progresso = 55 + Math.round(30 * Math.min(frames / total, 1));
+    return {
+      id: v.id, slug: v.slug, titulo: pub?.titulo || v.titulo || v.slug, formato: v.modo ? `${v.skill}/${v.modo}` : v.skill, status, progresso,
+      molde: v.molde || moldeDaFrase(frase) || null, moldeAuto: !v.molde, gancho: frase, roteiroAprovado: !!v.roteiroAprovado,
+      roteiro: rt ? { arquivo: rel(canal, rt.arquivo), texto: rt.texto, editavel: rt.editavel, palavras: rt.texto.split('\n').filter((l) => !l.startsWith('#')).join(' ').split(/\s+/).filter(Boolean).length } : null,
+      pasta: rel(canal, d), capa: capa && fs.existsSync(capa) ? rel(canal, capa) : null, capas: capas.map((f) => rel(canal, path.join(pubDir, f))),
+      mp4: mp4 ? rel(canal, path.join(d, 'out', mp4)) : null, frames: total ? { n: frames, total } : null,
+      qa: qa ? { ok: qa.ok, avisos: qa.avisos || [], falhas: qa.falhas || [] } : null,
+      pub: pub ? { titulo: pub.youtube?.titulo || pub.titulo || '', descricao: pub.youtube?.descricao || '', tags: pub.youtube?.tags || [], legendaTT: pub.tiktok?.legenda || '', alternativos: pub.titulosAlternativos || [] } : null,
+      agendamento: v.agendamento || pub?.agendamento || null, postado: v.postado || null,
+      youtube: yt?.id ? { id: yt.id, url: yt.url, publicaEm: yt.publicaEm || null, enviadoEm: yt.enviadoEm || null } : null,
+    };
+  }) };
+}
+function lotesDe(canal) {
+  const pl = path.join(canal, 'lotes');
+  if (!fs.existsSync(pl)) return [];
+  return fs.readdirSync(pl).filter((d) => fs.existsSync(path.join(pl, d, 'serie.json'))).sort().reverse().slice(0, 20).map((d) => videosDoLote(canal, path.join(pl, d)));
+}
+
+// uploads de hoje: a cota de envio é do projeto do Google Cloud (todos os canais juntos) e zera à meia-noite do Pacífico
+function uploadsHoje(canais) {
+  const pt = (t) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(t);
+  const hojePT = pt(new Date());
+  let n = 0;
+  for (const c of canais) for (const l of lotesDe(c)) for (const v of l.videos) if (v.youtube?.enviadoEm && pt(new Date(v.youtube.enviadoEm)) === hojePT) n++;
+  const agora = new Date(), ofs = (Date.parse(agora.toLocaleString('en-US', { timeZone: 'America/Los_Angeles' })) - Date.parse(agora.toLocaleString('en-US', { timeZone: 'UTC' }))) / 6e4;
+  const [y, m, d] = hojePT.split('-').map(Number), zera = new Date(Date.UTC(y, m - 1, d + 1) - ofs * 6e4);
+  return { n, limite: CFG.limiteUploads, zeraEm: zera.toISOString() };
+}
+
+// ---------- ideias (caçadas do yt.mjs buscar) ----------
+function cacadas(canal) {
+  const p = path.join(canal, 'pesquisa');
+  if (!fs.existsSync(p)) return [];
+  return fs.readdirSync(p).filter((f) => /-buscar-.*\.json$/.test(f)).sort().reverse().slice(0, 30).map((f) => {
+    const j = lerJSON(path.join(p, f), {}), videos = j.videos || [];
+    return { arquivo: f, termos: j.params?.termos || f.replace(/^\d{4}-\d{2}-\d{2}-buscar-|\.json$/g, '').replace(/-/g, ' '), data: f.slice(0, 10), dias: j.params?.['últimos dias'] || null, longos: j.params?.formato === 'todos',
+      videos: videos.map((v) => ({ id: v.id, url: v.url, titulo: v.titulo, canal: v.canal, publicado: v.publicado, dias: v.dias, duracaoS: v.duracaoS, views: v.views, inscritos: v.inscritos, viewsDia: v.viewsDia, outlier: v.viewsPorInscrito ?? null })) };
+  });
+}
+
+// ---------- tarefas (fila) ----------
+const tarefas = [];
+let seq = 0;
+const ANSI = /\x1b\[[0-9;?]*[A-Za-z]/g;
+function novaTarefa(t) {
+  const id = `${Date.now().toString(36)}-${++seq}`;
+  const tf = { id, fila: t.fila || 'producao', titulo: t.titulo, canal: t.canal || null, lote: t.lote || null, ids: t.ids || null, tipo: t.tipo,
+    estado: 'na-fila', criada: new Date().toISOString(), inicio: null, fim: null, ultima: '', log: path.join(TAREFAS, id + '.log'), exe: t.exe, args: t.args, cwd: t.cwd, entrada: t.entrada || null, depois: t.depois || null };
+  tarefas.push(tf);
+  if (tarefas.length > 200) tarefas.splice(0, tarefas.length - 200);
+  proxima();
+  return tf;
+}
+const publica = (t) => ({ id: t.id, fila: t.fila, titulo: t.titulo, canal: t.canal, lote: t.lote, ids: t.ids, tipo: t.tipo, estado: t.estado, criada: t.criada, inicio: t.inicio, fim: t.fim, ultima: t.ultima });
+function proxima() {
+  for (const fila of new Set(tarefas.map((t) => t.fila))) {
+    if (tarefas.some((t) => t.fila === fila && t.estado === 'rodando')) continue;
+    const t = tarefas.find((x) => x.fila === fila && x.estado === 'na-fila');
+    if (t) rodarTarefa(t);
+  }
+}
+function rodarTarefa(t) {
+  t.estado = 'rodando'; t.inicio = new Date().toISOString();
+  const out = fs.createWriteStream(t.log, { flags: 'a' });
+  out.write(`$ ${path.basename(t.exe)} ${t.args.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' ')}\n(em ${t.cwd})\n\n`);
+  const usaShell = WIN && t.exe === CFG.claude;
+  const a = usaShell ? t.args.map((x) => `"${x.replace(/"/g, '\\"')}"`) : t.args;
+  let p;
+  try { p = spawn(t.exe, a, { cwd: t.cwd, shell: usaShell, env: { ...process.env, FORCE_COLOR: '0' }, stdio: [t.entrada ? 'pipe' : 'ignore', 'pipe', 'pipe'] }); }
+  catch (e) { out.end(String(e)); t.estado = 'falhou'; t.ultima = String(e.message); t.fim = new Date().toISOString(); proxima(); return; }
+  t.proc = p;
+  if (t.entrada) { p.stdin.on('error', () => {}); p.stdin.end(t.entrada); }
+  const dados = (b) => { out.write(b); const s = b.toString().replace(ANSI, '').split(/[\r\n]+/).map((x) => x.trim()).filter(Boolean); if (s.length) t.ultima = s.at(-1).slice(0, 200); };
+  p.stdout.on('data', dados); p.stderr.on('data', dados);
+  p.on('error', (e) => { dados(Buffer.from(`\n${e.message}\n`)); });
+  p.on('close', (code) => {
+    if (t.estado === 'rodando') t.estado = code === 0 ? 'ok' : 'falhou';
+    t.fim = new Date().toISOString(); delete t.proc;
+    out.end(`\n[fim: ${t.estado}${code != null ? `, código ${code}` : ''}]\n`);
+    try { t.depois?.(t); } catch {}
+    proxima();
+  });
+}
+function pararTarefa(t) {
+  if (t.estado === 'na-fila') { t.estado = 'parado'; t.fim = new Date().toISOString(); return; }
+  if (t.estado !== 'rodando' || !t.proc) return;
+  t.estado = 'parado';
+  if (WIN) spawnSync('taskkill', ['/pid', String(t.proc.pid), '/T', '/F']); else t.proc.kill('SIGTERM');
+}
+const statusDoLote = (loteDir) => spawnSync(process.execPath, [LOTE, 'status', loteDir], { encoding: 'utf8', maxBuffer: 1 << 26 });
+const tarefaNode = (o) => novaTarefa({ ...o, exe: process.execPath });
+
+// ---------- Claude Code em modo não interativo ----------
+const FERRAMENTAS_CLAUDE = ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'Skill', 'TodoWrite',
+  ...['node', 'npm', 'npx', 'py', 'python', 'python3', 'ffmpeg', 'ffprobe', 'git', 'sh', 'bash', 'ls', 'mkdir', 'cp', 'mv', 'cat', 'find'].map((c) => `Bash(${c}:*)`)];
+const REGRAS_SEM_DONO = `
+
+Regras desta execução: você foi chamado pelo app Central dos Canais (claude -p), sem ninguém acompanhando.
+- Não use AskUserQuestion. Quando precisar de uma decisão do usuário, siga a opção mais segura, anote a pergunta (e o que escolheu) em pendencias.md na pasta do lote (ou na pasta do canal, se não houver lote) e continue.
+- Nunca envie nada para o YouTube, TikTok ou qualquer rede, e não marque vídeo como postado: o envio é feito pelo usuário no app.
+- No fim, rode "node <skill canal-producao>/tools/lote.mjs status <lote>" nos lotes que mexeu e escreva um resumo curto do que fez e do que ficou pendente.`;
+function pedidoClaude(b, canal) {
+  const perfil = lerPerfil(canal), nome = perfil.nome;
+  switch (b.tipo) {
+    case 'novo-lote': {
+      const n = Math.min(Math.max(+b.quantidade || 7, 1), 30);
+      return `Canal "${nome}" (pasta atual). Use a skill canal-producao para montar um lote novo de ${n} vídeos${b.ideias ? ` com estas ideias da pauta: ${b.ideias}` : ', a partir das ideias de prioridade alta da pauta.md (se faltar ideia, use a skill canal-pesquisa para completar a pauta antes)'}.
+Leia o último relatório da semana em pesquisa/ para escolher os moldes de gancho e grave "molde" em cada vídeo do serie.json.
+Faça só até os ROTEIROS: escreva o roteiro de cada vídeo e PARE. Não narre, não gere cenas e não renderize: o usuário revisa e aprova cada roteiro no app (o app grava "roteiroAprovado": true no serie.json).${b.extra ? `\nPedido do usuário: ${b.extra}` : ''}`;
+    }
+    case 'continuar': {
+      const ld = pastaLote(canal, b.lote), s = lerJSON(path.join(ld, 'serie.json'), { videos: [] });
+      const ok = s.videos.filter((v) => v.roteiroAprovado && !['pronto', 'publicacao-ok', 'enviado-privado', 'agendado', 'postado'].includes(v.status)).map((v) => v.id);
+      if (!ok.length) throw new Erro('Nenhum vídeo deste lote tem roteiro aprovado e produção por fazer.');
+      return `Canal "${nome}" (pasta atual). Continue a produção do lote lotes/${b.lote} com a skill canal-producao, só nos vídeos de roteiro aprovado: ${ok.join(', ')} ("roteiroAprovado": true no serie.json; não mexa no texto aprovado).
+Faça a narração, as cenas, o render e o QA de cada um, depois prepare a publicação (skill canal-publicacao: título, descrição, tags, capas A/B/C, validar.mjs) e monte o calendário se ainda não houver agendamento.
+Pare quando os vídeos estiverem em "publicacao-ok". NÃO rode "lote.mjs enviar": o usuário sobe pelo app.${b.extra ? `\nPedido do usuário: ${b.extra}` : ''}`;
+    }
+    case 'publicacao':
+      return `Canal "${nome}" (pasta atual). Prepare a publicação (skill canal-publicacao) dos vídeos ${b.ids || 'prontos (status "pronto")'} do lote lotes/${b.lote}: título, descrição, tags, capas A/B/C e validar.mjs até sair sem erro. Não envie nada.${b.extra ? `\nPedido do usuário: ${b.extra}` : ''}`;
+    case 'pesquisa':
+      return `Canal "${nome}" (pasta atual). Use a skill canal-pesquisa para ver as tendências do nicho deste canal agora e atualize a pauta.md com ideias originais priorizadas.${b.extra ? `\nPedido do usuário: ${b.extra}` : ''}`;
+    case 'livre':
+      if (!String(b.extra || '').trim()) throw new Erro('Escreva o pedido.');
+      return `Canal "${nome}" (pasta atual). ${b.extra}`;
+    default: throw new Erro('Tipo de pedido desconhecido.');
+  }
+}
+
+// ---------- estado geral ----------
+function estado() {
+  const canais = canaisEm(RAIZ).filter((c) => c !== RAIZ);
+  return {
+    raiz: RAIZ, hoje: hoje(), claude: temClaude, uploads: uploadsHoje(canais), moldes: Object.fromEntries(Object.entries(MOLDES).map(([k, v]) => [k, v.nome])),
+    canais: canais.map((c) => {
+      const yt = lerJSON(path.join(c, '.youtube', 'canal.json'), null), diario = lerJSON(path.join(c, 'pesquisa', 'canal-diario.json'), null);
+      let resumo = null; try { resumo = lerCanal(c); } catch {}
+      return { canal: path.basename(c), ...lerPerfil(c), youtube: yt, logado: fs.existsSync(path.join(c, '.youtube', 'token.json')),
+        diario: diario ? { em: diario.em, receita: diario.receita, moeda: diario.moeda } : null, resumo, pauta: lerPautaLinhas(c) };
+    }),
+    tarefas: tarefas.slice(-60).map(publica).reverse(),
+  };
+}
+
+// ---------- rotas ----------
+async function corpo(req) {
+  let n = 0; const partes = [];
+  for await (const p of req) { n += p.length; if (n > 2e6) throw new Erro('Pedido grande demais', 413); partes.push(p); }
+  if (!n) return {};
+  try { return JSON.parse(Buffer.concat(partes).toString('utf8')); } catch { throw new Erro('JSON inválido'); }
+}
+const ACOES_LOTE = new Set(['status', 'narrar', 'timing', 'render', 'qa', 'enviar', 'calendario', 'postado']);
+
+const rotas = {
+  'GET /api/estado': () => estado(),
+  'GET /api/tarefas': () => ({ tarefas: tarefas.slice(-60).map(publica).reverse() }),
+  'GET /api/tarefa': (q) => { const t = tarefas.find((x) => x.id === q.get('id')); if (!t) throw new Erro('Tarefa não encontrada', 404); const s = ler(t.log); return { ...publica(t), log: s.length > 60000 ? '…\n' + s.slice(-60000) : s }; },
+  'POST /api/tarefa/parar': (q, b) => { const t = tarefas.find((x) => x.id === b.id); if (!t) throw new Erro('Tarefa não encontrada', 404); pararTarefa(t); return publica(t); },
+
+  'GET /api/diario': (q) => lerJSON(path.join(pastaCanal(q.get('canal')), 'pesquisa', 'canal-diario.json'), null),
+  'GET /api/producao': (q) => ({ lotes: (q.get('canal') ? [pastaCanal(q.get('canal'))] : canaisEm(RAIZ).filter((c) => c !== RAIZ)).flatMap(lotesDe) }),
+  'GET /api/ideias': (q) => ({ cacadas: cacadas(pastaCanal(q.get('canal'))) }),
+
+  'POST /api/ideias/cacar': (q, b) => {
+    const c = pastaCanal(b.canal), termos = String(b.termos || '').trim();
+    if (!termos) throw new Erro('Escreva o que caçar.');
+    const a = [YT, 'buscar', termos, '--dias', String(+b.dias || 30), '--max', String(Math.min(+b.max || 50, 200)), '--saida', path.join(c, 'pesquisa'), ...(b.longos ? ['--longos'] : [])];
+    return publica(tarefaNode({ fila: 'rede', tipo: 'cacar', titulo: `Caçar "${termos}"`, canal: b.canal, args: a, cwd: c }));
+  },
+  'POST /api/pauta': (q, b) => ({ n: adicionarPauta(pastaCanal(b.canal), b) }),
+
+  'POST /api/canal': (q, b) => {
+    const nome = String(b.nome || '').trim(); if (!nome) throw new Erro('Dê um nome ao canal.');
+    const s = slug(b.pasta || nome); if (!s) throw new Erro('Nome de pasta inválido.');
+    const p = path.join(RAIZ, s); if (fs.existsSync(p)) throw new Erro(`Já existe a pasta ${s}.`);
+    fs.mkdirSync(path.join(p, 'pesquisa'), { recursive: true });
+    const v = (k) => String(b.campos?.[k] || '').replace(/\s*\n\s*/g, ' ').trim();
+    fs.writeFileSync(path.join(p, 'canal.md'), [`# ${nome.replace(/\n/g, ' ')}`, ...CAMPOS.map((k) => `- ${k}: ${v(k)}`)].join('\n') + '\n');
+    return { canal: s };
+  },
+  'PUT /api/canal': (q, b) => { const c = pastaCanal(b.canal); gravarPerfil(c, b.nome, Object.fromEntries(Object.entries(b.campos || {}).filter(([k]) => CAMPOS.includes(k)))); return lerPerfil(c); },
+  'POST /api/abrir': (q, b) => { const c = pastaCanal(b.canal), alvo = path.resolve(c, b.caminho || '.'); if (alvo !== c && !dentro(c, alvo)) throw new Erro('Fora da pasta do canal', 403); abrirPasta(fs.existsSync(alvo) && fs.statSync(alvo).isFile() ? path.dirname(alvo) : alvo); return { ok: true }; },
+
+  'GET /api/vozes': async () => {
+    const pega = async (r) => { const x = await fetch(CFG.voiceStudio + r, { signal: AbortSignal.timeout(3000) }); if (!x.ok) throw new Error(`HTTP ${x.status}`); const j = await x.json(); return Array.isArray(j) ? j : j.voices || j.profiles || j.data || j.items || []; };
+    try {
+      const [v, p] = await Promise.allSettled([pega('/v1/audio/voices'), pega('/profiles')]);
+      const lista = [...(v.value || []), ...(p.value || [])].map((x) => ({ id: String(x.id ?? x.profile_id ?? x.name), nome: x.name || x.nome || String(x.id ?? x.profile_id) }));
+      if (!lista.length && v.status === 'rejected' && p.status === 'rejected') throw v.reason;
+      return { ok: true, vozes: [...new Map(lista.map((x) => [x.id, x])).values()] };
+    } catch (e) { return { ok: false, erro: `Voice Studio não respondeu em ${CFG.voiceStudio} (${e.message}). Abra o Voice Studio e tente de novo.`, vozes: [] }; }
+  },
+
+  'POST /api/youtube': (q, b) => {
+    const c = pastaCanal(b.canal), nome = lerPerfil(c).nome;
+    if (b.acao === 'login') return publica(tarefaNode({ fila: 'login', tipo: 'login', titulo: `Conectar YouTube: ${nome}`, canal: b.canal, args: [YTA, 'login', c], cwd: c }));
+    if (b.acao === 'numeros') {
+      const t = tarefaNode({ fila: 'rede', tipo: 'diario', titulo: `Atualizar números: ${nome}`, canal: b.canal, args: [YTA, 'diario', c], cwd: c });
+      if (fs.existsSync(path.join(c, 'historico.json'))) tarefaNode({ fila: 'rede', tipo: 'meus', titulo: `Views dos vídeos: ${nome}`, canal: b.canal, args: [YT, 'meus', c], cwd: c });
+      return publica(t);
+    }
+    if (b.acao === 'semana') return publica(tarefaNode({ fila: 'rede', tipo: 'semana', titulo: `Relatório da semana: ${nome}`, canal: b.canal, args: [SEMANA, c], cwd: c }));
+    throw new Erro('Ação desconhecida');
+  },
+
+  'POST /api/lote/acao': (q, b) => {
+    const c = pastaCanal(b.canal), ld = pastaLote(c, b.lote);
+    if (!ACOES_LOTE.has(b.acao)) throw new Erro('Ação desconhecida');
+    const extra = [];
+    if (b.ids?.length) extra.push('--ids', [].concat(b.ids).join(','));
+    if (b.acao === 'calendario') { if (!/^\d{4}-\d{2}-\d{2}$/.test(b.inicio || '')) throw new Erro('Escolha a data de início.'); extra.push('--inicio', b.inicio); for (const k of ['yt', 'tt', 'por-dia', 'pular', 'fuso']) if (b[k]) extra.push('--' + k, String(b[k])); }
+    if (b.acao === 'postado') { if (!b.id) throw new Erro('Falta o vídeo'); extra.length = 0; extra.push(String(b.id)); if (b.tt) extra.push('--tt', b.tt); if (b.yt) extra.push('--yt', b.yt); }
+    if (b.acao === 'enviar' && b.forcar) extra.push('--forcar'); // QA falhou e o usuário confirmou que conferiu o vídeo
+    if (b.acao === 'enviar') {
+      const u = uploadsHoje(canaisEm(RAIZ).filter((x) => x !== RAIZ)), n = [].concat(b.ids || []).length || 1;
+      if (u.n + n > u.limite && !b.mesmoAssim) throw new Erro(`Limite de envios de hoje: ${u.n}/${u.limite}. Zera às ${new Date(u.zeraEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.`, 429);
+    }
+    const NOMES = { status: 'Atualizar status', narrar: 'Narrar', timing: 'Timing', render: 'Renderizar', qa: 'QA', enviar: 'Subir no YouTube', calendario: 'Montar calendário', postado: 'Marcar postado' };
+    const rapida = ['status', 'calendario', 'postado'].includes(b.acao);
+    return publica(tarefaNode({ fila: rapida ? 'rapida' : b.acao === 'enviar' ? 'envio' : 'producao', tipo: b.acao, titulo: `${NOMES[b.acao]} · ${lerPerfil(c).nome} · lote ${b.lote}${b.ids?.length ? ' #' + [].concat(b.ids).join(',') : b.id ? ' #' + b.id : ''}`,
+      canal: b.canal, lote: b.lote, ids: b.ids || null, args: [LOTE, b.acao, ld, ...extra], cwd: ld,
+      depois: rapida || b.acao === 'enviar' ? null : () => statusDoLote(ld) }));
+  },
+
+  'PUT /api/roteiro': (q, b) => {
+    const c = pastaCanal(b.canal), ld = pastaLote(c, b.lote), f = path.resolve(c, String(b.arquivo || ''));
+    if (!dentro(ld, f) || !/\.(txt|md)$/.test(f) || !fs.existsSync(f)) throw new Erro('Roteiro não editável aqui', 403);
+    fs.writeFileSync(f, String(b.texto ?? '').replace(/\r\n/g, '\n'));
+    const s = path.join(ld, 'serie.json'), serie = lerJSON(s, null), v = serie?.videos.find((x) => x.id === b.id);
+    if (v && v.roteiroAprovado) { delete v.roteiroAprovado; gravarJSON(s, serie, 1); } // mudou o texto: precisa aprovar de novo
+    return { ok: true, molde: moldeDaFrase(primeiraFrase(b.texto)) };
+  },
+  'POST /api/roteiro/aprovar': (q, b) => {
+    const c = pastaCanal(b.canal), ld = pastaLote(c, b.lote), s = path.join(ld, 'serie.json'), serie = lerJSON(s, null);
+    const ids = new Set([].concat(b.ids || [])); let n = 0;
+    for (const v of serie.videos) if (ids.has(v.id)) { if (b.aprovado === false) delete v.roteiroAprovado; else v.roteiroAprovado = true; if (b.molde !== undefined && ids.size === 1) { if (b.molde) v.molde = b.molde; else delete v.molde; } n++; }
+    gravarJSON(s, serie, 1);
+    return { n };
+  },
+  'PUT /api/publicacao': (q, b) => {
+    const c = pastaCanal(b.canal), ld = pastaLote(c, b.lote), s = path.join(ld, 'serie.json'), serie = lerJSON(s, null);
+    const v = serie.videos.find((x) => x.id === b.id); if (!v) throw new Erro('Vídeo não encontrado', 404);
+    const d = path.join(ld, `${v.id}-${v.slug}`), fp = path.join(d, 'publicacao', 'publicacao.json'), pub = lerJSON(fp, null);
+    if (!pub) throw new Erro('Este vídeo ainda não tem publicacao.json (peça ao Claude para preparar a publicação).');
+    if (lerJSON(path.join(d, 'publicacao', 'youtube.json'), null)?.id) throw new Erro('Já está no YouTube: mude título, descrição e horário no YouTube Studio.');
+    if (b.titulo != null) { pub.titulo = String(b.titulo).trim(); (pub.youtube ||= {}).titulo = pub.titulo; }
+    if (b.descricao != null) (pub.youtube ||= {}).descricao = String(b.descricao).replace(/\r\n/g, '\n');
+    if (b.tags != null) (pub.youtube ||= {}).tags = [].concat(b.tags).map((t) => String(t).trim()).filter(Boolean);
+    if (b.legendaTT != null) (pub.tiktok ||= {}).legenda = String(b.legendaTT);
+    if (b.agendamento) { pub.agendamento = { ...(pub.agendamento || {}), ...b.agendamento }; v.agendamento = { ...(v.agendamento || {}), ...b.agendamento }; }
+    if (b.capa) {
+      const nova = path.resolve(c, b.capa); if (!dentro(path.join(d, 'publicacao'), nova) || !fs.existsSync(nova)) throw new Erro('Capa inválida');
+      const todas = fs.readdirSync(path.join(d, 'publicacao')).filter((f) => /^capa-vertical.*\.(jpg|png)$/i.test(f)).map((f) => `publicacao/${f}`);
+      const r = rel(d, nova), hz = r.replace('capa-vertical', 'capa-horizontal');
+      pub.capa = { ...(pub.capa || {}), vertical: r, variantes: todas.filter((x) => x !== r) };
+      if (fs.existsSync(path.join(d, hz))) pub.capa.horizontal = hz;
+    }
+    gravarJSON(fp, pub); gravarJSON(s, serie, 1);
+    const val = spawnSync(process.execPath, [VALIDAR, d], { encoding: 'utf8' });
+    statusDoLote(ld);
+    return { ok: val.status === 0, validacao: ((val.stdout || '') + (val.stderr || '')).trim().split('\n').slice(-12).join('\n') };
+  },
+
+  'POST /api/claude': (q, b) => {
+    const c = pastaCanal(b.canal), pedido = pedidoClaude(b, c) + REGRAS_SEM_DONO;
+    if (b.soTexto || !temClaude) return { claude: false, pedido, pasta: c };
+    const ld = b.lote ? pastaLote(c, b.lote) : null;
+    const NOMES = { 'novo-lote': 'Novo lote', continuar: 'Continuar produção', publicacao: 'Preparar publicação', pesquisa: 'Pesquisar tendências', livre: 'Pedido ao Claude' };
+    return publica(novaTarefa({ fila: 'claude', tipo: 'claude', titulo: `${NOMES[b.tipo]} · ${lerPerfil(c).nome}${b.lote ? ' · lote ' + b.lote : ''}`, canal: b.canal, lote: b.lote || null,
+      exe: CFG.claude, args: ['-p', '--permission-mode', 'acceptEdits', '--allowedTools', ...FERRAMENTAS_CLAUDE], cwd: c, entrada: pedido,
+      depois: () => { if (ld) statusDoLote(ld); else for (const l of lotesDe(c).slice(0, 2)) statusDoLote(path.join(c, 'lotes', l.lote)); } }));
+  },
+};
+
+// ---------- servidor ----------
+const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.mp4': 'video/mp4', '.svg': 'image/svg+xml', '.md': 'text/plain; charset=utf-8', '.json': 'application/json; charset=utf-8' };
+function servirArquivo(req, res, f) {
+  const st = fs.statSync(f), tipo = TIPOS[path.extname(f).toLowerCase()] || 'application/octet-stream';
+  const m = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+  if (m) {
+    const ini = m[1] ? +m[1] : st.size - +m[2], fim = m[1] && m[2] ? Math.min(+m[2], st.size - 1) : st.size - 1;
+    if (ini >= st.size || ini < 0) { res.writeHead(416, { 'Content-Range': `bytes */${st.size}` }); return res.end(); }
+    res.writeHead(206, { 'Content-Type': tipo, 'Content-Range': `bytes ${ini}-${fim}/${st.size}`, 'Accept-Ranges': 'bytes', 'Content-Length': fim - ini + 1, 'Cache-Control': 'no-cache' });
+    return fs.createReadStream(f, { start: ini, end: fim }).pipe(res);
+  }
+  res.writeHead(200, { 'Content-Type': tipo, 'Content-Length': st.size, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-cache' });
+  fs.createReadStream(f).pipe(res);
+}
+const HOSTS = new Set([`127.0.0.1:${PORTA}`, `localhost:${PORTA}`]);
+const servidor = http.createServer(async (req, res) => {
+  const url = new URL(req.url, `http://127.0.0.1:${PORTA}`);
+  const json = (s, o) => { res.writeHead(s, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(o)); };
+  try {
+    if (!HOSTS.has(req.headers.host)) throw new Erro('Host não permitido', 403);
+    if (url.pathname === '/' || url.pathname === '/index.html') {
+      const html = ler(path.join(UI, 'index.html')).replace('__CODIGO__', CODIGO);
+      res.writeHead(200, { 'Content-Type': TIPOS['.html'], 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "default-src 'self'; img-src 'self' https://i.ytimg.com https://yt3.ggpht.com https://yt3.googleusercontent.com data:; media-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'" });
+      return res.end(html);
+    }
+    if (/^\/(app\.js|app\.css)$/.test(url.pathname)) return servirArquivo(req, res, path.join(UI, url.pathname.slice(1)));
+    if (url.pathname === '/arquivo') { // capas, MP4: só dentro da pasta dos canais
+      if (url.searchParams.get('k') !== CODIGO) throw new Erro('Código da sessão inválido: recarregue a página', 403);
+      const f = path.resolve(RAIZ, url.searchParams.get('f') || '');
+      if (!dentro(RAIZ, f) || f.startsWith(PAINEL + path.sep) || /[\\/]\.youtube[\\/]|client_secret|key\.txt|token/i.test(f) || !fs.existsSync(f) || !fs.statSync(f).isFile()) throw new Erro('Arquivo não encontrado', 404);
+      return servirArquivo(req, res, f);
+    }
+    if (url.pathname.startsWith('/api/')) {
+      if (req.headers['x-painel'] !== CODIGO) throw new Erro('Código da sessão inválido: recarregue a página (o app foi reiniciado?)', 403);
+      const r = rotas[`${req.method} ${url.pathname}`];
+      if (!r) throw new Erro('Rota não existe', 404);
+      const b = req.method === 'GET' ? {} : await corpo(req);
+      return json(200, await r(url.searchParams, b));
+    }
+    throw new Erro('Não encontrado', 404);
+  } catch (e) {
+    if (!(e instanceof Erro)) console.error(e);
+    if (!res.headersSent) json(e.status || 500, { erro: e.message });
+  }
+});
+servidor.on('error', (e) => {
+  if (e.code === 'EADDRINUSE') { console.log(`A porta ${PORTA} já está em uso: o app provavelmente já está aberto. Abrindo http://127.0.0.1:${PORTA} (se não for ele, use --porta 3902).`); if (!opts.naoAbrir) abrirNoSistema(`http://127.0.0.1:${PORTA}`); process.exit(0); }
+  throw e;
+});
+servidor.listen(PORTA, '127.0.0.1', () => {
+  const end = `http://127.0.0.1:${PORTA}`;
+  console.log(`Central dos Canais em ${end}\nCanais: ${RAIZ}\nClaude Code: ${temClaude ? 'achado (os botões de roteiro/publicação rodam sozinhos)' : 'não achado no PATH (o app mostra o pedido para você colar no Claude)'}\nCtrl+C para fechar.`);
+  if (!opts.naoAbrir) abrirNoSistema(end);
+});
+const sair = () => { for (const t of tarefas) if (t.estado === 'rodando') pararTarefa(t); process.exit(0); };
+process.on('SIGINT', sair); process.on('SIGTERM', sair);

@@ -6,6 +6,7 @@
 //   1. lote.mjs historico         (canal-producao) refaz o histórico e o molde do gancho de cada vídeo
 //   2. yt.mjs meus                (canal-pesquisa) views e views/dia; precisa da chave da YouTube Data API
 //   3. youtube.mjs metricas       (canal-publicacao) retenção, % assistido, feed de Shorts; só com o login do canal
+//      youtube.mjs diario         (canal-publicacao) views, horas, inscritos e receita por dia do canal (app do painel)
 //   4. grava pesquisa/<data>-semana.md e .json: moldes de gancho que seguram, formato que o algoritmo empurra,
 //      vídeos que morreram, o que postar no TikTok, o que vai ao ar, lotes parados, disco a liberar
 // No fim, refaz o painel (painel.mjs) na pasta dos canais. --sem-rede pula os passos 2 e 3 (só arquivos locais).
@@ -55,6 +56,11 @@ for (const canal of canais) {
       const r = rodar(YTA, ['metricas', canal, '--dias', String(opts.dias || 90)], canal); console.log(r.ok ? 'ok' : 'falhou');
       if (!r.ok) avisos.push(`Analytics: ${r.fim}`);
     } else if (temLinks) avisos.push('sem login do YouTube neste canal: sem retenção nem % assistido (só views). Login: skill canal-publicacao.');
+    if (YTA && fs.existsSync(path.join(canal, '.youtube', 'token.json'))) { // série diária do canal (gráfico e receita no app)
+      process.stdout.write('  números do canal (youtube.mjs diario)… ');
+      const r = rodar(YTA, ['diario', canal], canal); console.log(r.ok ? 'ok' : 'falhou');
+      if (!r.ok) avisos.push(`números do canal: ${r.fim}`);
+    }
     if (LOTE && temLotes) rodar(LOTE, ['historico', canal]); // grava as métricas novas no historico.md
   }
 

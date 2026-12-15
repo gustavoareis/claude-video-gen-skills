@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-tema="escuro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="painel" content="__CODIGO__">
+<title>Central dos Canais</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header class="topo">
+  <div class="marca"><span class="logo" aria-hidden="true">▶</span> Central dos Canais</div>
+  <nav class="abas" role="tablist">
+    <a href="#ideias" data-aba="ideias">Ideias</a>
+    <a href="#canais" data-aba="canais">Canais</a>
+    <a href="#producao" data-aba="producao">Produção</a>
+    <a href="#painel" data-aba="painel">Painel</a>
+  </nav>
+  <div class="topo-dir">
+    <div id="cota" class="cota" title="Envios para o YouTube hoje (todos os canais usam a mesma cota do projeto do Google)"></div>
+    <button id="btn-tarefas" class="btn fantasma">Tarefas <span id="n-tarefas" class="contador" hidden></span></button>
+    <button id="btn-tema" class="btn fantasma icone" title="Mudar tema" aria-label="Mudar tema"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.5a6.5 6.5 0 0 1 0 13z" fill="currentColor"/></svg></button>
+  </div>
+</header>
+
+<main>
+  <section id="aba-ideias" class="aba" hidden></section>
+  <section id="aba-canais" class="aba" hidden></section>
+  <section id="aba-producao" class="aba" hidden></section>
+  <section id="aba-painel" class="aba" hidden></section>
+</main>
+
+<aside id="gaveta" class="gaveta" hidden>
+  <div class="gaveta-cab"><strong>Tarefas</strong><button class="btn fantasma icone" data-fechar-gaveta aria-label="Fechar">✕</button></div>
+  <div id="lista-tarefas" class="lista-tarefas"></div>
+  <div id="log-tarefa" class="log-tarefa" hidden>
+    <div class="log-cab"><span id="log-titulo"></span><span><button id="log-parar" class="btn pequeno perigo" hidden>Parar</button> <button class="btn pequeno" id="log-voltar">Voltar</button></span></div>
+    <pre id="log-texto"></pre>
+  </div>
+</aside>
+
+<dialog id="dialogo"><form method="dialog" id="dialogo-form"></form></dialog>
+<div id="dica" class="dica" hidden></div>
+<div id="avisos" class="avisos" aria-live="polite"></div>
+<script src="/app.js" type="module"></script>
+</body>
+</html>

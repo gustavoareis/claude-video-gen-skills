@@ -31,7 +31,7 @@ Todas ficam em [`skills/`](skills/). O prefixo diz a área: `video-` monta víde
 | [canal-pesquisa](skills/canal-pesquisa/SKILL.md) | Pesquisa de nicho e tendências com dados da YouTube Data API (views/dia, outliers, concorrentes, títulos, autocomplete) e a `pauta.md` priorizada. Transcreve os vídeos de referência que você salvar (`ganchos.mjs`) para comparar ritmo, gancho e fecho. |
 | [canal-producao](skills/canal-producao/SKILL.md) | Vários vídeos de uma vez: roteiros aprovados juntos, narrações no Voice Studio, render em fila (inclusive dos 4 modos da `video-animado`), QA automático de cada MP4, calendário, upload agendado no YouTube, histórico do canal e limpeza do disco. Retoma um lote parado. |
 | [canal-publicacao](skills/canal-publicacao/SKILL.md) | Título (com alternativas A/B), descrição, hashtags, tags, legenda do TikTok, comentário fixado e capa (vertical e horizontal, na cor da marca do canal). Valida os limites das plataformas, sobe e agenda no YouTube e puxa as métricas do YouTube Analytics. |
-| [canal-painel](skills/canal-painel/SKILL.md) | Painel HTML de todos os canais (`~/canais/painel.html`): o que postar hoje no TikTok, os próximos 14 dias, lotes em andamento com QA, moldes de gancho que seguram, melhores vídeos e os que morreram, pauta e disco. O relatório da semana (`semana.mjs`) atualiza views e Analytics e diz o que repetir no próximo lote; pode rodar sozinho pelo Agendador de Tarefas do Windows. |
+| [canal-painel](skills/canal-painel/SKILL.md) | **Central dos Canais**: app local com botões (`node skills/canal-painel/tools/app.mjs`, abre em `http://127.0.0.1:3901`). Abas **Ideias** (caçar vídeos outlier e pôr na pauta), **Canais** (perfil, voz, conectar YouTube), **Produção** (lotes com o % de cada vídeo, revisar e aprovar roteiros, editar SEO e capa, fila de upload com contador de envios do dia, agendados) e **Painel** (views, tempo de exibição, inscritos e receita estimada do AdSense por canal, com gráfico diário). Os botões de roteiro e publicação chamam o Claude Code sozinhos. Também: painel HTML de todos os canais (`~/canais/painel.html`): o que postar hoje no TikTok, os próximos 14 dias, lotes em andamento com QA, moldes de gancho que seguram, melhores vídeos e os que morreram, pauta e disco. O relatório da semana (`semana.mjs`) atualiza views e Analytics e diz o que repetir no próximo lote; pode rodar sozinho pelo Agendador de Tarefas do Windows. |
 
 ## Estrutura do repositório
 
@@ -44,7 +44,7 @@ skills/
   canal-pesquisa/      SKILL.md + tools/ (yt.mjs, ganchos.mjs)
   canal-producao/      SKILL.md + tools/lote.mjs
   canal-publicacao/    SKILL.md + tools/ (capa.mjs, validar.mjs, youtube.mjs)
-  canal-painel/        SKILL.md + tools/ (semana.mjs, painel.mjs, dados.mjs)
+  canal-painel/        SKILL.md + tools/ (app.mjs, semana.mjs, painel.mjs, dados.mjs) + app/ (interface da Central)
 ```
 
 Cada pasta com um `SKILL.md` é uma skill. Dentro de cada uma, o `SKILL.md` é o guia que o Claude segue; `tools/`, `kit/` e `scripts/` são o código que ele roda. Chaves, cliente OAuth e tokens nunca vão para o git (veja o `.gitignore`).
@@ -71,11 +71,22 @@ $s = "$HOME\.claude\skills"; foreach ($n in 'free-voice','cartoon-short','low-po
 - **canal-pesquisa:** uma chave gratuita da YouTube Data API v3 (só leitura) em `skills/canal-pesquisa/key.txt` (ou `~/.claude/skills/canal-pesquisa/key.txt` depois de instalar) ou na variável `YOUTUBE_API_KEY`.
 - **canal-publicacao:** um cliente OAuth do Google Cloud (`canal-publicacao/client_secret.json`) e o login de cada canal (`<canal>/.youtube/token.json`); o passo a passo está na skill. Enquanto o projeto do Google Cloud não passar na auditoria da YouTube API, os vídeos enviados pela API ficam privados. O TikTok continua manual, pelo `publicacao.md` e o `calendario.md`.
 
+## Usar pelo app (Central dos Canais)
+
+Em vez de pedir tudo no chat, dá para clicar. Depois de instalar as skills:
+
+```powershell
+node $HOME\.claude\skills\canal-painel\tools\app.mjs
+```
+
+Abre `http://127.0.0.1:3901` no navegador (só neste PC; feche com Ctrl+C no terminal). O caminho de um lote: **Canais** (perfil, voz, conectar o YouTube) → **Ideias** (caçar e pôr na pauta) → **Produção** → "+ Novo lote" (o Claude escreve os roteiros e para) → **Revisar roteiros** (editar e aprovar) → "Continuar com Claude" (voz, render, QA, título e capa) → **Fila de upload** (conferir o SEO e clicar em Subir) → **Painel** (números e receita). Os botões que pedem criatividade rodam o Claude Code sozinho (`claude -p`), então ele precisa estar instalado e no PATH; sem ele, o app mostra o pedido pronto para colar. Para a receita do AdSense aparecer, reconecte o YouTube de cada canal uma vez pelo app (a permissão de receita é nova).
+
 ## Onde ficam os seus dados (fora do repositório)
 
 | Pasta | O que tem |
 |---|---|
 | `~/canais/painel.html` | o painel de todos os canais (skill `canal-painel`); abra no navegador |
+| `~/canais/.painel/` | configuração e logs das tarefas da Central dos Canais (o app) |
 | `~/canais/<canal>/` | tudo de um canal: `canal.md` (perfil, voz, horários), `pauta.md`, `pesquisa/` (inclusive os relatórios da semana), `lotes/<data>/` (produção), `videos/` (MP4 finais e capas), `historico.md`, `marca/` (logo e cores) e, com a `video-animado`, `mascote/`, `desenhados/`, `3d/`, `estilos/` |
 | `~/Documents/Mascote/` | pasta de trabalho da `video-animado` fora de um canal (`MASCOTE_PASTA` troca) |
 | `~/.video-skills/` | ferramentas instaladas pela `video-animado`: Python com o Whisper, Playwright, motor 3D, chaves de imagem (`.env`) |
