@@ -44,15 +44,22 @@ if (!noFonts) {
   }
 }
 
-let pw = sh(process.execPath, ['-e', "require.resolve('playwright')"], { cwd: dest, shell: false });
+// Playwright: one install shared by every video. Node finds node_modules by walking up the folders, so inside a
+// channel (…/canais/<canal>/lotes/<data>/<id>-<slug>) it goes to the channels folder (…/canais/node_modules).
+const where = () => sh(process.execPath, ['-e', "process.stdout.write(require.resolve('playwright'))"], { cwd: dest, shell: false });
+let pw = where();
 if (pw.status !== 0) {
-  console.log('installing playwright (npm) ...');
-  const r = sh('npm', ['i', '--no-audit', '--no-fund', 'playwright'], { cwd: dest, stdio: 'inherit' });
-  if (r.status !== 0) { console.log('npm failed: install Playwright manually (npm i playwright)'); process.exit(1); }
+  let root = dest;
+  for (let d = dest; path.dirname(d) !== d; d = path.dirname(d)) if (fs.existsSync(path.join(d, 'canal.md'))) { root = path.dirname(d); break; }
+  if (!fs.existsSync(path.join(root, 'package.json'))) fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'canais', private: true, type: 'module' }, null, 1));
+  console.log(`installing playwright (npm) in ${root} ...`);
+  const r = sh('npm', ['i', '--no-audit', '--no-fund', 'playwright'], { cwd: root, stdio: 'inherit' });
+  if (r.status !== 0) { console.log(`npm failed: install Playwright manually (cd "${root}" && npm i playwright)`); process.exit(1); }
+  pw = where();
 }
 const probe = sh(process.execPath, ['--input-type=module', '-e', "import { chromium } from 'playwright'; const b = await chromium.launch(); await b.close(); console.log('ok');"], { cwd: dest, shell: false });
 if (!/ok/.test(probe.stdout)) {
   console.log('installing Playwright headless Chromium ...');
-  sh('npx', ['playwright', 'install', 'chromium-headless-shell'], { cwd: dest, stdio: 'inherit' });
+  sh(process.execPath, [path.join(path.dirname(pw.stdout), 'cli.js'), 'install', 'chromium-headless-shell'], { cwd: dest, stdio: 'inherit', shell: false });
 }
 console.log('setup done. Next: node tools/timing.mjs voice.wav script.txt');

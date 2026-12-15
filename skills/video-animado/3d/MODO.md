@@ -59,11 +59,10 @@ Gostou? Copie `personagem.json` e `marca.json` para `<pasta de trabalho>/3d/_pad
   "palavra": "AMANHÃ",
   "cta": "Se inscreve: {PALAVRA} tem a parte 2.",
   "nota": "",
-  "cta_tiktok": "Me segue pra ver a parte 2.",
   "ajudante": { "nome": "Faísca", "cor": "#D97757", "voz": "<id da voz do ajudante no Voice Studio>" }
 }
 ```
-- `cta` é o CTA do canal (o do `canal.md`) no cartão final do Shorts; `cta_tiktok` é a versão do TikTok (`--tiktok`). `{PALAVRA}` sai na cor de destaque. Logo opcional: `logo.png` (claro em fundo escuro) na pasta do vídeo; sem ele, escreve o `nome`.
+- `cta` é o CTA do canal (o do `canal.md`) no cartão final do Shorts. `{PALAVRA}` sai na cor de destaque. Logo opcional: `logo.png` (claro em fundo escuro) na pasta do vídeo; sem ele, escreve o `nome`.
 - Ajudante: nome curto, cor do bloquinho e uma voz diferente da pessoa (ex.: voz jovem e animada; crie no app Voice Studio se precisar).
 - `ajudante-logo.svg` opcional (símbolo que aparece no holograma e na legenda); sem ele, um pontinho.
 
@@ -131,7 +130,7 @@ Depois: `previa` de novo (agora com o tempo real) → mostre a folha ao usuário
 ## Passo 8: render final
 `PY MODO3D/scripts/modo3d.py video 01-<tema>` (rode em segundo plano; avise o tempo estimado que ele imprime).
 Faz: imagens 3D (30 fps) → som ambiente do cenário (`sound.py`) → mixagem com as vozes a −14 LUFS (`finalize.py`)
-→ `<pasta de trabalho>/prontos/01-<tema>.mp4`. `--tiktok` gera também a versão com o CTA do TikTok.
+→ `<pasta de trabalho>/prontos/01-<tema>.mp4`.
 Confira com uma folha de quadros: `ffmpeg -i prontos/01-<tema>.mp4 -vf "fps=2,scale=180:320,tile=10x3" -frames:v 1 conferir.jpg` e abra.
 Abra o vídeo pro usuário (Windows `start`). Você não escuta áudio: diga isso e peça pra ele ouvir.
 
@@ -176,7 +175,7 @@ aparece em `modo3d.py cenarios` e é aceito em `novo --cenario <nome>`. Som ambi
 - **Quadro preto / "Context Lost"**: o WebGL perde a placa de vídeo (comum em Mac de 8 GB). O render já reabre e refaz o quadro sozinho
   (até 5 vezes); se ainda falhar, feche navegador/apps pesados e rode de novo. No Mac o motor usa Metal; no Windows, D3D11.
 - Nunca rode dois renders ao mesmo tempo.
-- Legenda e holograma: a legenda fica no topo (y=400, fora da zona do Shorts/TikTok). Se tampar o painel, use `plano: "frente"` naquela fala.
+- Legenda e holograma: a legenda fica no topo (y=400, fora da interface do Shorts). Se tampar o painel, use `plano: "frente"` naquela fala.
 - Fala longa do ajudante com lista: os itens ficam verdes ao longo da fala; 3 itens é o ideal.
 - Música: não coloque. O usuário escolhe no app na hora de postar (o som ambiente do cenário já vai baixinho).
 

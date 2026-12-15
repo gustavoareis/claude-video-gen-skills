@@ -7,7 +7,7 @@
   PY modo3d.py retrato 01-agenda              so o personagem de perto (conferir cabelo/barba/roupa)
   PY modo3d.py cenarios [--saida x.jpg]       folha com todos os cenarios (os da skill + os do usuário)
 Cenarios do usuário: ~/Documents/Mascote/3d/cenarios/<nome>.js (copiados pro motor a cada comando).
-  PY modo3d.py video 01-agenda [--tiktok]     render final + som + -14 LUFS -> ~/Documents/Mascote/prontos/01-agenda.mp4
+  PY modo3d.py video 01-agenda                render final + som + -14 LUFS -> ~/Documents/Mascote/prontos/01-agenda.mp4
 """
 import argparse, shutil, subprocess, sys, time
 from pathlib import Path
@@ -182,7 +182,7 @@ def video(a):
         sys.exit('Gere as vozes antes do video final: modo3d.py vozes <pasta>')
     print(f'Video de {T["duracao"]:.1f} s. No Mac comum leva ~{max(1, round(T["duracao"] * 0.5))} a {max(2, round(T["duracao"]))} min (3D é pesado).')
     t0 = time.time()
-    variantes = ['reels'] + (['tiktok'] if a.tiktok else [])
+    variantes = ['reels']  # o Short do YouTube (variante única do motor)
     for v in variantes:
         render([P, 'video', v])
     t1 = time.time()
@@ -201,7 +201,7 @@ if __name__ == '__main__':
     x = sp.add_parser('previa'); x.add_argument('pasta'); x.add_argument('tempos', nargs='*'); x.add_argument('--cenario'); x.add_argument('--plano')
     x = sp.add_parser('retrato'); x.add_argument('pasta')
     x = sp.add_parser('cenarios'); x.add_argument('--saida'); x.add_argument('--so'); x.add_argument('--pasta')
-    x = sp.add_parser('video'); x.add_argument('pasta'); x.add_argument('--tiktok', action='store_true')
+    x = sp.add_parser('video'); x.add_argument('pasta')
     a = ap.parse_args()
     if MOTOR.exists():   # skill atualizada? leva o motor novo (e os cenarios do usuário) pra cópia instalada
         sincronizar_motor()

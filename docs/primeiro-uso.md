@@ -1,0 +1,67 @@
+# Primeiro uso
+
+Faça uma vez, nesta ordem. No fim, a aba **Canais → Configuração deste PC** da Central (ou o comando `node $HOME\.claude\skills\canal-painel\tools\verificar.mjs`) fica toda verde.
+
+## 1. Programas
+
+| Programa | Para quê | Como instalar |
+|---|---|---|
+| Node 20+ | rodar as skills e o app | `winget install OpenJS.NodeJS.LTS` |
+| ffmpeg | montar os MP4 e conferir áudio | `winget install Gyan.FFmpeg` |
+| Claude Code | os botões do app que escrevem roteiro, montam cenas e preparam a publicação | `npm i -g @anthropic-ai/claude-code`, depois `claude` uma vez para entrar na conta |
+| Voice Studio | a narração (roda neste PC, de graça) | https://voicestudio.sh/pt-BR/ |
+| Python 3.11 + Whisper (opcional) | obrigatório só para a skill `video-animado`; nos outros formatos deixa a legenda no tempo exato | `py skills\video-animado\comum\preparar.py` |
+
+Depois de instalar, **abra um terminal novo** (o PATH só atualiza nele).
+
+## 2. Instalar as skills
+
+Na pasta do repositório:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\instalar.ps1
+```
+
+O instalador:
+- troca as pastas de `~/.claude/skills` por **links** para `skills/` deste repositório. As cópias antigas vão para `~/.claude/skills-backup/<data>/` e nada é apagado. Se a cópia antiga tinha a sua chave (`key.txt`) ou o cliente OAuth (`client_secret.json`), eles são trazidos para o repositório, sempre fora do git;
+- tira as skills com nomes antigos (`free-voice`, `cartoon-short`, `publicacao`...);
+- instala o Playwright e o Chromium uma vez, em `~/canais` (todos os vídeos usam o mesmo);
+- cria o atalho **Dark Shark** na área de trabalho;
+- roda o verificador.
+
+Pode rodar de novo quando quiser. Opções: `-Canais <pasta>` (se os canais não ficam em `~/canais`), `-SemAtalho`, `-SemPlaywright`.
+
+## 3. Chave da YouTube Data API (pesquisa e caçar ideias)
+
+Gratuita e só de leitura: 10.000 unidades por dia, e uma pesquisa completa gasta ~1.000.
+
+1. Entre em https://console.cloud.google.com/ e crie um projeto (ex.: "meus-canais").
+2. **APIs e serviços → Biblioteca**: ative **YouTube Data API v3** e **YouTube Analytics API**.
+3. **APIs e serviços → Credenciais → Criar credenciais → Chave de API**. Em "Restringir chave", limite à YouTube Data API v3.
+4. Salve a chave em `skills\canal-pesquisa\key.txt` (ou cole no chat do Claude, que ele salva).
+
+## 4. Cliente OAuth (subir vídeos, métricas e receita)
+
+Use o mesmo projeto do Google Cloud.
+
+1. **Google Auth Platform** (ou "Tela de consentimento OAuth"): tipo **Externo**, qualquer nome de app, o seu e-mail. Em **Público-alvo**, clique em **Publicar app**. Se ficar em "Teste", o login expira a cada 7 dias. No login, o Google mostra "app não verificado": como o app é seu, clique em **Avançado → Acessar**.
+2. **Clientes → Criar cliente → App para computador**. Baixe o JSON e salve como `skills\canal-publicacao\client_secret.json`.
+3. **Auditoria (importante):** vídeos enviados pela API de um projeto **não auditado** ficam travados como **privados**. Preencha o formulário de auditoria da YouTube API (https://support.google.com/youtube/contact/yt_api_form), explicando que é uma ferramenta própria para subir os vídeos do seu canal. É grátis, mas leva algumas semanas. Até sair, faça um teste com 1 vídeo; se ele travar como privado, suba pelo YouTube Studio com o `publicacao.md` de cada vídeo e registre o link com `lote.mjs postado`.
+
+## 5. Criar o canal
+
+Na Central: **Canais → + Novo canal** (ou no chat: "cria o canal X"). Preencha pelo menos:
+
+| Campo | Exemplo | Por quê |
+|---|---|---|
+| Nicho | tutoriais absurdos em 3D low-poly | pesquisa e roteiros |
+| Formato | `video-low-poly` | qual skill monta os vídeos |
+| Persona | `mago` | só no low-poly |
+| Voz (Voice Studio) | escolha na lista (o Voice Studio precisa estar aberto) | a narração de todos os vídeos |
+| Frequência | `1 por dia` | o calendário automático |
+| Horários | `18:00` (ou `12:00, 18:00`) | o calendário automático |
+| Conteúdo para crianças | `não` | obrigatório no YouTube; decisão sua |
+
+Depois: **Conectar YouTube** no cartão do canal. Faça o login com a conta do canal; se ela tiver vários canais, escolha o certo.
+
+Pronto. O próximo passo é o [dia a dia](como-usar.md).

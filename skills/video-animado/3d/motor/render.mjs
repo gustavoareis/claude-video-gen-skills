@@ -1,7 +1,7 @@
 // Render do modo 3D (Chrome sem janela + Three.js).
 // Uso:
 //   node render.mjs <pasta-do-video> previa 0.5 4 12.5      -> <pasta>/previa/t_XX.jpg
-//   node render.mjs <pasta-do-video> video [reels|tiktok]    -> <pasta>/frames/<variante>_video.mp4 (sem som)
+//   node render.mjs <pasta-do-video> video [reels]    -> <pasta>/frames/<variante>_video.mp4 (sem som)
 // Opcoes (antes do modo): --cenario rua  --plano holograma  --semtexto  --saida nome_prefixo
 // Se o WebGL perder o contexto ("Context Lost", quadro preto), a pagina e reaberta e o quadro refeito sozinho.
 // Adaptado de lowpoly-reel (c) 2026 Stochos, licenca MIT.

@@ -8,7 +8,7 @@ import { criarPersonagem } from './personagem.js';
 
 const W = 1080, H = 1920;
 const params = new URLSearchParams(location.search);
-const VARIANT = params.get('variant') || 'reels'; // reels | tiktok
+const VARIANT = params.get('variant') || 'reels'; // reels = o Short do YouTube
 const P = '/projeto/';
 async function getJSON(u) { try { const r = await fetch(u); if (r.ok) return await r.json(); } catch (e) { /* sem arquivo */ } return null; }
 
@@ -37,7 +37,6 @@ const BRAND = {
   // CTA do canal no cartão final ({PALAVRA} sai na cor de destaque). cta_reels/nota_reels: nomes antigos, ainda lidos.
   cta: {
     reels: { texto: MARCA.cta || MARCA.cta_reels || 'Se inscreve: {PALAVRA} tem vídeo novo.', nota: MARCA.nota ?? MARCA.nota_reels ?? '' },
-    tiktok: { texto: MARCA.cta_tiktok || MARCA.cta || MARCA.cta_reels || 'Me segue pra ver mais.', nota: MARCA.nota_tiktok ?? '' },
   },
 };
 const ASSISTANT = { name: MARCA.ajudante?.nome || 'Assistente', color: MARCA.ajudante?.cor || '#D97757' };
@@ -426,7 +425,7 @@ function wrapLines(ctx, text, maxW) {
   for (const w of words) { const test = cur ? cur + ' ' + w : w; if (ctx.measureText(test).width > maxW && cur) { lines.push(cur); cur = w; } else cur = test; }
   if (cur) lines.push(cur); return lines;
 }
-const CAP_Y = MARCA.legenda_y || 400; // abaixo da zona morta do topo (220 px Reels, 160 px TikTok)
+const CAP_Y = MARCA.legenda_y || 400; // abaixo da zona morta do topo do Shorts (~220 px)
 function drawCaption(ctx, t) {
   for (const f of FALAS) {
     for (const L of f.legendas || []) {

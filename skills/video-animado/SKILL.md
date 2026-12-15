@@ -104,7 +104,7 @@ Serve para estudar o gancho, o ritmo e a estrutura e escrever um roteiro **origi
 ## 7. Entrega e canal
 
 - O MP4 final vai para `<pasta de trabalho>/prontos/`. Diga em 2-3 linhas o que saiu e abra o vídeo para o usuário (Windows `start <arquivo>`). Você não escuta áudio: peça para ele ouvir.
-- Música: só a do próprio modo, baixa sob a voz, ou nenhuma (o usuário põe a música em alta no app na hora de postar, no Shorts/TikTok).
+- Música: só a do próprio modo, baixa sob a voz, ou nenhuma (o usuário põe a música em alta no app na hora de postar, no Shorts).
 - **Publicação:** título, descrição, capa e agendamento no YouTube são da skill `canal-publicacao` (capa vertical 1080x1920 para short e horizontal 1280x720 para vídeo longo). **Vários vídeos:** skill `canal-producao` (os vídeos deste skill entram no lote com `"skill": "video-animado"`, `"modo"` e `"projeto"`; o `lote.mjs narrar` e o `lote.mjs render` chamam os scripts de cada modo, e o `qa` confere o MP4 antes do envio). **Cores da marca** (`marca/cores.json`, modo desenhado) valem também para a capa da `publicacao`.
 
 ## Créditos

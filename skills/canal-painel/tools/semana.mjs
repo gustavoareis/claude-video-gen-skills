@@ -8,8 +8,8 @@
 //   3. youtube.mjs metricas       (canal-publicacao) retenção, % assistido, feed de Shorts; só com o login do canal
 //      youtube.mjs diario         (canal-publicacao) views, horas, inscritos e receita por dia do canal (app do painel)
 //   4. grava pesquisa/<data>-semana.md e .json: moldes de gancho que seguram, formato que o algoritmo empurra,
-//      vídeos que morreram, o que postar no TikTok, o que vai ao ar, lotes parados, disco a liberar
-// No fim, refaz o painel (painel.mjs) na pasta dos canais. --sem-rede pula os passos 2 e 3 (só arquivos locais).
+//      vídeos que morreram, o que vai ao ar, lotes parados, disco a liberar
+// --sem-rede pula os passos 2 e 3 (só arquivos locais). O app (Dark Shark) mostra o resultado na aba Painel.
 // Falha em um passo (sem chave, sem login, sem internet) não para o relatório: vira um aviso nele.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -24,14 +24,13 @@ if (pos[0] === 'ajuda' || opts.ajuda !== undefined) { console.log(fs.readFileSyn
 const alvo = path.resolve(pos[0] || path.join(os.homedir(), 'canais'));
 const canais = canaisEm(alvo);
 if (!canais.length) { console.log(`Nenhum canal em ${alvo} (um canal é uma pasta com canal.md, historico.json ou lotes/).`); process.exit(1); }
-const raiz = canais.length === 1 && canais[0] === alvo ? path.dirname(alvo) : alvo;
 
 const SK = path.resolve(AQUI, '../..');
 const ferramenta = (s, f) => { const p = path.join(SK, s, 'tools', f); return fs.existsSync(p) ? p : null; };
 const LOTE = ferramenta('canal-producao', 'lote.mjs'), YT = ferramenta('canal-pesquisa', 'yt.mjs'), YTA = ferramenta('canal-publicacao', 'youtube.mjs');
 
 function rodar(script, a, cwd) {
-  const r = spawnSync(process.execPath, [script, ...a], { cwd, encoding: 'utf8', maxBuffer: 1 << 26, timeout: 15 * 60000, env: { ...process.env, SEM_PAINEL: '1' } });
+  const r = spawnSync(process.execPath, [script, ...a], { cwd, encoding: 'utf8', maxBuffer: 1 << 26, timeout: 15 * 60000, env: process.env });
   const saida = ((r.stdout || '') + (r.stderr || '')).trim();
   return { ok: r.status === 0, fim: saida.split('\n').filter(Boolean).slice(-2).join(' / ').slice(0, 240) };
 }
@@ -81,8 +80,7 @@ for (const canal of canais) {
     '## Postados nos últimos 7 dias', '', ...tabV(d.semana), '',
     '## Morreram (5+ dias no ar, menos da metade da mediana de views/dia)', '', ...tabV(d.morreram), '',
     '## Pendências', '',
-    `- **TikTok para postar** (a data já chegou e não há link): ${d.tiktok.length ? d.tiktok.map((v) => `${cel(v.titulo)} (${dt(v.data)}, \`${v.arquivo}\`)`).join('; ') : 'nada'}.`,
-    `- **Vai ao ar nos próximos 14 dias:** ${d.calendario.length ? d.calendario.map((c) => `${dt(c.data)} ${c.rede}: ${cel(c.titulo)}`).join('; ') : 'nada agendado'}.`,
+    `- **Vai ao ar nos próximos 14 dias:** ${d.calendario.length ? d.calendario.map((c) => `${dt(c.data)}: ${cel(c.titulo)}${c.enviado ? '' : ' (ainda não subiu)'}`).join('; ') : 'nada agendado'}.`,
     `- **Lotes com vídeo por terminar:** ${d.lotes.length ? d.lotes.map((l) => `${l.lote} (${l.videos.length} vídeo(s): ${l.videos.map((v) => `${v.id} ${v.status}${v.qa === 'falhou' ? ' QA FALHOU' : ''}`).join(', ')})`).join('; ') : 'nenhum'}.`,
     `- **Pauta:** ${d.pauta.ideias} ideia(s) na fila, ${d.pauta.altas} de prioridade alta.${d.pauta.altas < 7 ? ' Pouca coisa para o próximo lote: rode a pesquisa (skill canal-pesquisa).' : ''}`,
     `- **Disco:** ${disco.bytes ? `${mb(disco.bytes)} a liberar em ${disco.videos} vídeo(s) já no ar (\`lote.mjs limpar ${canal} --apagar\`).` : 'nada a liberar.'}`, '',
@@ -97,6 +95,4 @@ for (const canal of canais) {
   console.log(`  relatório: ${base}.md`);
 }
 
-const painel = path.join(AQUI, 'painel.mjs');
-const r = spawnSync(process.execPath, [painel, raiz], { encoding: 'utf8' });
-console.log('\n' + ((r.stdout || '') + (r.stderr || '')).trim());
+console.log('\nPronto. Veja os números na aba Painel do app (Dark Shark).');

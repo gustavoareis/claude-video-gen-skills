@@ -6,14 +6,14 @@
 //   node capa.mjs <projeto> --frame <n|cNN> --texto "LINHA 1|LINHA 2" [opções] [--nome A]
 //       gera publicacao/capa-vertical[-A].jpg (1080x1920) e capa-horizontal[-A].jpg (1280x720)
 //   node capa.mjs <projeto> --previa
-//       monta publicacao/previa.jpg com todas as capas verticais no tamanho real de canal do YouTube, grade do TikTok e busca
+//       monta publicacao/previa.jpg com todas as capas verticais como aparecem no YouTube (aba Shorts do canal e busca)
 //
 // Opções da capa:
 //   --cam "x,y,z|tx,ty,tz|fov"    câmera própria para a capa (posição | alvo | fov); padrão = a câmera do vídeo naquele frame
 //   --com-overlays                mantém rótulos/onomatopeias do frame (a legenda nunca entra)
 //   --destaque "PALAVRA,OUTRA"    palavras em amarelo (sem isso, a última linha sai amarela)
 //   --estilo faixa|contorno       faixa (padrão) = cada linha numa tarja branca/amarela; contorno = letra com borda preta
-//   --posicao topo|meio|base      dentro da zona segura (centro 3:4 que a grade do TikTok mostra)
+//   --posicao topo|meio|base      dentro da zona segura (centro do quadro, longe das bordas e da interface do app)
 //   --zoom 1.3 --foco 0.5,0.4     aproxima a imagem num ponto (frações da largura e altura)
 //   --cor "#FFD400"               cor de destaque (padrão: a principal da marca do canal, <canal>/marca/cores.json,
 //                                 a mesma do modo desenhado; sem marca, amarelo). --sem-marca ignora as cores do canal
@@ -118,8 +118,6 @@ if (opts.previa) {
     return `<div class="col"><h2>${esc(nome)}</h2>
       <div class="lbl">Canal do YouTube (aba Shorts)</div>
       <div class="yt"><img src="${src}"><div class="t">${esc(titulo || 'Título do vídeo')}</div><div class="v">123 mil visualizações</div></div>
-      <div class="lbl">Grade do perfil do TikTok (corte 3:4)</div>
-      <div class="tt"><img src="${src}"><span>▷ 12,3K</span></div>
       <div class="lbl">Bem pequeno (busca / sugeridos)</div>
       <div class="mini"><img src="${src}"><div><b>${esc(titulo || 'Título do vídeo')}</b><br><small>Canal · 2 dias</small></div></div>
     </div>`;
@@ -129,12 +127,10 @@ if (opts.previa) {
     h2{margin:0 0 10px;font-size:22px;color:#ffd400} .lbl{font-size:13px;color:#aaa;margin:14px 0 6px}
     .yt{width:210px} .yt img{width:210px;height:373px;object-fit:cover;border-radius:10px;display:block}
     .yt .t{font-size:14px;font-weight:500;margin-top:8px;line-height:1.3;max-height:2.6em;overflow:hidden} .yt .v{font-size:12px;color:#aaa;margin-top:3px}
-    .tt{position:relative;width:150px;height:200px;overflow:hidden;background:#000} .tt img{width:150px;height:267px;object-fit:cover;margin-top:-33px;display:block}
-    .tt span{position:absolute;left:6px;bottom:5px;font-size:13px;font-weight:700;text-shadow:0 1px 2px #000}
     .mini{display:flex;gap:10px;width:300px;font-size:13px} .mini img{width:72px;height:128px;object-fit:cover;border-radius:6px} small{color:#aaa}
   </style></head><body>${caps.map(col).join('')}</body></html>`;
   const b = await browser();
-  const w = 24 * 2 + caps.length * 300 + (caps.length - 1) * 36, h = 860;
+  const w = 24 * 2 + caps.length * 300 + (caps.length - 1) * 36, h = 640;
   await shot(b, html, w, h, path.join(pub, 'previa.jpg'));
   await b.close();
   console.log(`Prévia: ${path.join(pub, 'previa.jpg')} (${caps.join(', ')})`);
@@ -200,7 +196,7 @@ function linhaHtml(l, i) {
 }
 
 function html(w, h, vertical) {
-  // zona segura vertical: a grade do TikTok mostra o centro 3:4 (corta ~240 px em cima e embaixo); o rodapé tem a interface
+  // zona segura vertical: o centro 3:4 (sem ~240 px em cima e embaixo), porque miniaturas recortadas e a interface do app cobrem as bordas
   const zona = vertical ? { top: 290, bottom: 300, left: 60, width: w - 120 } : { top: 50, bottom: 50, left: 56, width: 700 };
   const maxFont = vertical ? 190 : 128;
   const just = { topo: 'flex-start', meio: 'center', base: 'flex-end' }[posicao] || 'flex-start';

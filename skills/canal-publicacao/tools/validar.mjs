@@ -1,5 +1,5 @@
-// Valida <projeto>/publicacao/publicacao.json contra os limites do YouTube e do TikTok e gera publicacao.md
-// (tudo pronto para copiar e colar na hora de subir).
+// Valida <projeto>/publicacao/publicacao.json contra os limites do YouTube e gera publicacao.md
+// (tudo pronto para copiar e colar no YouTube Studio, se precisar subir à mão).
 //
 //   node validar.mjs <projeto>
 //
@@ -14,7 +14,7 @@ if (!fs.existsSync(arq)) { console.error('Não achei ' + arq); process.exit(1); 
 let p;
 try { p = JSON.parse(fs.readFileSync(arq, 'utf8')); } catch (e) { console.error('publicacao.json inválido: ' + e.message); process.exit(1); }
 const erros = [], avisos = [];
-const yt = p.youtube || {}, tt = p.tiktok || {};
+const yt = p.youtube || {};
 const len = (s) => [...(s || '')].length;
 const CATEGORIAS = { 1: 'Filmes e animação', 22: 'Pessoas e blogs', 23: 'Comédia', 24: 'Entretenimento', 27: 'Educação', 28: 'Ciência e tecnologia' };
 
@@ -54,14 +54,6 @@ if (typeof yt.paraCriancas !== 'boolean') erros.push('youtube.paraCriancas preci
 if (typeof yt.conteudoSintetico !== 'boolean') avisos.push('youtube.conteudoSintetico não definido (true só se houver cena realista que pareça real: pessoa, lugar ou evento)');
 if (yt.categoriaId && !CATEGORIAS[yt.categoriaId]) avisos.push(`youtube.categoriaId ${yt.categoriaId} fora das usuais (${Object.entries(CATEGORIAS).map(([k, v]) => k + '=' + v).join(', ')})`);
 
-// ---------- TikTok ----------
-const legenda = tt.legenda || '';
-if (!legenda.trim() && !longo) erros.push('tiktok.legenda vazia');
-if (len(legenda) > 4000) erros.push(`tiktok.legenda tem ${len(legenda)} caracteres (máx. 4000)`);
-else if (len(legenda) > 2200) avisos.push(`tiktok.legenda tem ${len(legenda)} caracteres: acima de 2200 não passa por ferramentas de agendamento/API`);
-const hashTt = legenda.match(/#[\p{L}\p{N}_]+/gu) || [];
-if (hashTt.length > 8) avisos.push(`${hashTt.length} hashtags no TikTok: 3-6 relevantes funcionam melhor`);
-
 // ---------- arquivos ----------
 if (!vid || !fs.existsSync(vid)) erros.push(`vídeo não encontrado: ${p.video || '(campo video vazio)'}`);
 else if (info) {
@@ -89,15 +81,14 @@ const md = [
   `# Publicação: ${p.titulo || yt.titulo || path.basename(projeto)}`, '',
   `- Vídeo: \`${p.video || '—'}\``,
   `- Formato: ${longo ? 'vídeo longo (16:9)' : 'Short (vertical)'}`,
-  `- Capa vertical (Shorts/TikTok): \`${p.capa?.vertical || '—'}\` · horizontal (YouTube): \`${p.capa?.horizontal || '—'}\``,
+  `- Capa vertical (Shorts): \`${p.capa?.vertical || '—'}\` · horizontal (YouTube): \`${p.capa?.horizontal || '—'}\``,
   p.capa?.variantes?.length ? `- Outras capas (teste A/B): ${p.capa.variantes.map((v) => '`' + v + '`').join(', ')}` : null,
-  p.agendamento ? `- Agendamento: ${Object.entries(p.agendamento).map(([k, v]) => `${k} ${v}`).join(' · ')}` : null,
+  p.agendamento?.youtube ? `- Vai ao ar: ${p.agendamento.youtube}` : null,
   '', longo ? '## YouTube' : '## YouTube Shorts', '', '**Título**', bloco(yt.titulo), '**Descrição**', bloco(desc), '**Tags**', bloco(tags.join(', ')),
   `- Categoria: ${yt.categoriaId ? `${yt.categoriaId} (${CATEGORIAS[yt.categoriaId] || '?'})` : '—'} · Idioma: ${yt.idioma || 'pt-BR'}`,
   `- Conteúdo para crianças: **${yt.paraCriancas === true ? 'Sim' : yt.paraCriancas === false ? 'Não' : 'DEFINIR'}** · Conteúdo alterado/sintético realista: **${yt.conteudoSintetico ? 'Sim' : 'Não'}**`,
   yt.playlist ? `- Playlist: ${yt.playlist}` : null,
   yt.comentarioFixado ? `\n**Comentário fixado**\n${bloco(yt.comentarioFixado)}` : null,
-  ...(legenda.trim() ? ['', '## TikTok', '', '**Legenda**', bloco(legenda), tt.comentarioFixado ? `**Comentário fixado**\n${bloco(tt.comentarioFixado)}` : null] : []),
   p.titulosAlternativos?.length ? `\n## Títulos alternativos (teste A/B)\n\n${p.titulosAlternativos.map((t) => `- ${t}`).join('\n')}` : null,
 ].filter((l) => l !== null).join('\n');
 fs.writeFileSync(path.join(projeto, 'publicacao', 'publicacao.md'), md + '\n');

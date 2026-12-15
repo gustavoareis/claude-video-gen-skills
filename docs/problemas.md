@@ -1,0 +1,33 @@
+# Problemas comuns
+
+Primeiro passo para qualquer problema: rode o verificador (ou veja **Canais → Configuração** no app).
+
+```powershell
+node $HOME\.claude\skills\canal-painel\tools\verificar.mjs
+```
+
+| Sintoma | Causa provável | O que fazer |
+|---|---|---|
+| O Claude parece usar uma versão antiga das skills | as skills em `~/.claude/skills` são cópias, não links | rode `.\instalar.ps1` de novo; o verificador mostra "Skills ligadas ao repositório" |
+| "Voice Studio fechado" / narração para com código 4 | o app de voz não está aberto | abra o Voice Studio e clique em **Produzir** de novo (ou rode o `narrar` de novo) |
+| "Falta a voz" | o `canal.md` não tem `- Voz (Voice Studio): <id>` | **Canais → Editar perfil** e escolha a voz (com o Voice Studio aberto) |
+| Produção automática: vídeo "parou" na montagem | o Claude não conseguiu chegar às cenas aprovadas | passe o mouse em "parou" para ver o motivo, leia o `pendencias.md` do lote e o log da tarefa em **Tarefas**; resolva e clique em **Produzir** |
+| Vídeo "parou" no render / status "erro" | erro no `story.js` ou falta de voz/timing | veja o fim do `lote.log` do lote; clique em **Produzir** (o Claude corrige e marca de novo) |
+| QA falhou | tela preta, sem áudio, resolução errada ou Short com mais de 3 min | veja a falha no aviso do QA, corrija e rode **QA** em "Etapas à mão" |
+| Botão Produzir só mostra um texto para colar | o comando `claude` não está no PATH | instale o Claude Code (`npm i -g @anthropic-ai/claude-code`) e abra a Central de novo |
+| "Sem chave da YouTube Data API" | falta `skills\canal-pesquisa\key.txt` | passo 3 de [primeiro-uso.md](primeiro-uso.md) |
+| "Sem cliente OAuth" ao subir ou conectar | falta `skills\canal-publicacao\client_secret.json` | passo 4 de [primeiro-uso.md](primeiro-uso.md) |
+| Vídeo subiu e ficou travado como privado | o projeto do Google não passou na auditoria da YouTube API | peça a auditoria (passo 4.3); até lá, suba pelo YouTube Studio e registre com `lote.mjs postado` |
+| O login do YouTube pede para entrar toda semana | o app OAuth está em modo "Teste" | Google Cloud → Público-alvo → **Publicar app** e conecte de novo |
+| "Limite de envios de hoje" | a cota diária do projeto do Google (~6 uploads) acabou | espere zerar (o contador mostra a hora); os outros sobem no dia seguinte |
+| Painel sem receita | o canal foi conectado antes da permissão de receita, ou ainda não é monetizado | **Canais → Reconectar (ver receita)** |
+| A porta 3901 já está em uso | a Central já está aberta | o atalho só abre o navegador de novo; para outra porta: `app.mjs --porta 3902` |
+| Render lento ou "playwright não encontrado" | o Playwright não foi instalado na pasta dos canais | `cd $HOME\canais; npm i playwright; npx playwright install chromium-headless-shell` |
+| Disco cheio | frames dos vídeos já postados | `lote.mjs limpar <canal>` e depois `--apagar` (veja [como-usar.md](como-usar.md)) |
+
+## Onde olhar
+
+- **Log de uma tarefa do app**: gaveta **Tarefas** → clique na tarefa (arquivos em `~/canais/.painel/tarefas/`).
+- **Log do lote**: `~/canais/<canal>/lotes/<data>/lote.log`.
+- **Estado de cada vídeo**: `~/canais/<canal>/lotes/<data>/status.md` (ou "Atualizar" na aba Produção).
+- **Dúvidas que o Claude deixou**: `~/canais/<canal>/lotes/<data>/pendencias.md` (aparecem no lote, no app).

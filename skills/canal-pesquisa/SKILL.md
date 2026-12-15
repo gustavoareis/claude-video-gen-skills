@@ -1,6 +1,6 @@
 ---
 name: canal-pesquisa
-description: Pesquisa de nicho e tendências para canal dark de shorts no YouTube e TikTok, com dados reais da YouTube Data API (views, views por dia, outliers, canais concorrentes, palavras dos títulos, autocomplete). Avalia se um nicho vale a pena, analisa concorrentes e transforma o que está funcionando em uma pauta priorizada de ideias para as skills de vídeo. Use quando o usuário pedir pesquisa de nicho, tendências, o que está viralizando, análise de concorrente, ideias baseadas em dados ou pauta para o canal.
+description: Pesquisa de nicho e tendências para canal dark de Shorts no YouTube, com dados reais da YouTube Data API (views, views por dia, outliers, canais concorrentes, palavras dos títulos, autocomplete). Avalia se um nicho vale a pena, analisa concorrentes e transforma o que está funcionando em uma pauta priorizada de ideias para as skills de vídeo. Use quando o usuário pedir pesquisa de nicho, tendências, o que está viralizando, análise de concorrente, ideias baseadas em dados ou pauta para o canal.
 ---
 
 # Pesquisa de nicho e tendências → pauta do canal
@@ -11,7 +11,7 @@ Transforma dados do YouTube em decisões: **qual nicho**, **que formato e tema e
 
 - Dados antes de opinião: toda recomendação cita os números do relatório (views/dia, outliers, mediana). Se não houver dados (sem chave), diga que a análise é qualitativa.
 - Inspire-se no **padrão** (tema, gancho, estrutura, duração), nunca copie vídeo, roteiro, título, personagem ou bordão de outro canal. As ideias da pauta são originais.
-- Nada de nichos com conteúdo enganoso, sensacionalismo sobre gente real, saúde/finanças com promessas, ou temas que violem as políticas do YouTube/TikTok. Avise quando um nicho tem baixa monetização ou risco de "conteúdo reutilizado/repetitivo" (canais que só repostam ou fazem o mesmo vídeo em série costumam ser desmonetizados: a pauta precisa ter variação real).
+- Nada de nichos com conteúdo enganoso, sensacionalismo sobre gente real, saúde/finanças com promessas, ou temas que violem as políticas do YouTube. Avise quando um nicho tem baixa monetização ou risco de "conteúdo reutilizado/repetitivo" (canais que só repostam ou fazem o mesmo vídeo em série costumam ser desmonetizados: a pauta precisa ter variação real).
 - Mantenha o usuário informado com a lista de tarefas.
 
 ## Pasta do canal
@@ -38,9 +38,8 @@ Se `canal.md` não existe, crie a partir do que o usuário disser (pergunte só 
 - Voz (Voice Studio): <id; a skill voz preenche na primeira narração>
 - Estilo da voz: <opcional, ex.: narrador firme e caloroso, ritmo animado>
 - Tom: <ex.: curioso e engraçado, sério e misterioso>
-- Plataformas: YouTube Shorts (e vídeo longo 16:9, se fizer), TikTok
-- Frequência: <ex.: 1 por dia>
-- Horários: YouTube <hh:mm>, TikTok <hh:mm> (America/Sao_Paulo)
+- Frequência: <ex.: 1 por dia, ou 2 por dia>
+- Horários: <hh:mm, ou vários: 12:00, 18:00> (horário de Brasília; o calendário da canal-producao usa)
 - Conteúdo para crianças (YouTube): <sim/não — decisão do usuário, nunca presuma>
 - Hashtags fixas: <2-3>
 - Palavras-chave do nicho: <5-10>

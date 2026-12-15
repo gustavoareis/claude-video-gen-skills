@@ -1,4 +1,4 @@
-// Central dos Canais: interface (sem dependências). Fala com o app.mjs por /api, com o código da sessão no cabeçalho.
+// Dark Shark: interface (sem dependências). Fala com o app.mjs por /api, com o código da sessão no cabeçalho.
 const CODIGO = document.querySelector('meta[name=painel]').content;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -75,12 +75,12 @@ async function carregar() {
 function desenharTopo(ts) {
   const u = E.uploads, zera = new Date(u.zeraEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }).replace(':00', 'h');
   $('#cota').className = 'cota' + (u.n >= u.limite ? ' cheia' : '');
-  $('#cota').innerHTML = `<span class="bolinhas">${Array.from({ length: u.limite }, (_, i) => `<i class="b${i < u.n ? ' usada' : ''}"></i>`).join('')}</span><span><strong class="num">${u.n}/${u.limite}</strong> hoje · zera às ${esc(zera)}</span>`;
+  $('#cota').innerHTML = `<span>Envios hoje</span><strong class="num">${u.n}/${u.limite}</strong><span class="bolinhas">${Array.from({ length: u.limite }, (_, i) => `<i class="b${i < u.n ? ' usada' : ''}"></i>`).join('')}</span><span>A cota volta às ${esc(zera)}</span>`;
   const ativas = ts.filter((t) => t.estado === 'rodando' || t.estado === 'na-fila').length;
   $('#n-tarefas').hidden = !ativas; $('#n-tarefas').textContent = ativas;
 }
-function aplicarTema(t) { document.documentElement.dataset.tema = t; localStorage.setItem('tema', t); }
-aplicarTema(localStorage.getItem('tema') || 'escuro');
+function aplicarTema(t) { document.documentElement.dataset.tema = t; localStorage.setItem('tema-v2', t); $('#nome-tema').textContent = t === 'escuro' ? 'Tema claro' : 'Tema escuro'; }
+aplicarTema(localStorage.getItem('tema-v2') || 'claro');
 $('#btn-tema').onclick = () => { aplicarTema(document.documentElement.dataset.tema === 'escuro' ? 'claro' : 'escuro'); if (S.aba === 'painel') desenharPainel(); };
 
 // ---------- abas ----------
@@ -100,6 +100,11 @@ async function desenharAba() {
 }
 window.addEventListener('hashchange', () => irPara(location.hash.slice(1)));
 
+// cabeçalho de cada aba: título grande com os canais em círculos (foto do canal ou a inicial numa cor da paleta)
+function circulosCanais(sel) {
+  return `<span class="circulos">${E.canais.map((c, i) => `<button class="circulo c${i % 4}${c.canal === sel ? ' ativo' : ''}" data-circulo="${esc(c.canal)}" title="${esc(c.nome)}" aria-label="${esc(c.nome)}" aria-pressed="${c.canal === sel}">${c.youtube?.foto ? `<img alt="" src="${esc(c.youtube.foto)}">` : esc((c.nome || '?').trim()[0] || '?')}</button>`).join('')}</span>`;
+}
+const cabecalho = ({ titulo, circulos = '', filtro = '', dir = '' }) => `<header class="cab-pagina"><div class="esq"><h1 class="titulo-grande">${esc(titulo)}${circulos}</h1>${filtro}</div>${dir ? `<div class="dir">${dir}</div>` : ''}</header>`;
 const semCanais = () => `<div class="vazio"><h2>Nenhum canal ainda</h2><p>Cada canal é uma pasta em <code>${esc(E.raiz)}</code> com um <code>canal.md</code>. Crie o primeiro na aba Canais.</p><a class="btn prim" href="#canais">Ir para Canais</a></div>`;
 const opcoesCanais = (sel) => E.canais.map((c) => `<option value="${esc(c.canal)}"${c.canal === sel ? ' selected' : ''}>${esc(c.nome)}</option>`).join('');
 
@@ -117,13 +122,13 @@ async function desenharIdeias() {
   const ideias = c.pauta.filter((p) => /^ideia/i.test(p.status));
   const termoPadrao = (c.campos['Palavras-chave do nicho'] || '').split(',')[0].trim();
   el.innerHTML = `
+  ${cabecalho({ titulo: 'Ideias', circulos: E.canais.length > 1 ? circulosCanais(S.canalIdeias) : '', filtro: `<button class="filtro-atual" disabled>${esc(c.nome)}</button>`,
+    dir: `<button class="btn" data-claude="pesquisa" data-canal="${esc(S.canalIdeias)}" title="O Claude pesquisa as tendências do nicho e atualiza a pauta">Pesquisar tendências</button>` })}
   <div class="barra">
-    <select id="i-canal" aria-label="Canal">${opcoesCanais(S.canalIdeias)}</select>
     <input id="i-termos" placeholder="Caçar ideias: ${esc(termoPadrao || 'ex.: curiosidades históricas')}" style="flex:1;min-width:220px">
     <select id="i-dias" aria-label="Período"><option value="7">7 dias</option><option value="30" selected>30 dias</option><option value="90">90 dias</option><option value="365">1 ano</option></select>
     <select id="i-formato" aria-label="Formato"><option value="">Shorts</option><option value="1">Shorts e longos</option></select>
     <button class="btn prim" id="i-cacar">Caçar</button>
-    <button class="btn" data-claude="pesquisa" data-canal="${esc(S.canalIdeias)}" title="O Claude pesquisa as tendências do nicho e atualiza a pauta">Pesquisar tendências</button>
   </div>
   <details class="cartao pauta"><summary>Pauta: ${ideias.length} ideia(s) esperando produção${c.pauta.length > ideias.length ? ` · ${c.pauta.length - ideias.length} já em produção ou publicada(s)` : ''}</summary>
     ${c.pauta.length ? `<div style="overflow:auto"><table><thead><tr><th>#</th><th>Ideia</th><th>Gancho</th><th>Formato</th><th>Prioridade</th><th>Status</th></tr></thead><tbody>${c.pauta.map((p) => `<tr><td>${p.n}</td><td>${esc(p.ideia)}</td><td class="fraco">${esc(p.gancho)}</td><td>${esc(p.formato)}</td><td>${esc(p.prioridade)}</td><td>${esc(p.status)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="fraco">A pauta.md ainda está vazia. Cace ideias abaixo e use "Pôr na pauta", ou peça ao Claude para pesquisar tendências.</p>'}
@@ -132,7 +137,7 @@ async function desenharIdeias() {
     <span class="espaco"></span><label class="fraco mini">Ordenar <select id="i-ordem"><option value="outlier">Maior outlier</option><option value="vdia">Mais views por dia</option><option value="views">Mais views</option><option value="novos">Mais recentes</option></select></label></div>` : ''}
   ${atual ? `<div class="grade-ideias">${vids.map(cartaoIdeia).join('')}</div>` : `<div class="vazio"><h2>Nenhuma caçada ainda</h2><p>Escreva um tema do nicho e clique em Caçar. O app busca os vídeos do período no YouTube e mostra quais estouraram além do tamanho do canal (outlier = views ÷ inscritos). Precisa da chave da YouTube Data API (skill canal-pesquisa).</p></div>`}`;
   $('#i-ordem') && ($('#i-ordem').value = S.ordem);
-  $('#i-canal').onchange = (e) => { S.canalIdeias = e.target.value; localStorage.setItem('canalIdeias', S.canalIdeias); S.cacada = null; desenharIdeias(); };
+  $$('[data-circulo]', el).forEach((b) => { b.onclick = () => { S.canalIdeias = b.dataset.circulo; localStorage.setItem('canalIdeias', S.canalIdeias); S.cacada = null; desenharIdeias(); }; });
   $('#i-ordem') && ($('#i-ordem').onchange = (e) => { S.ordem = e.target.value; desenharIdeias(); });
   const cacar = tentar(async () => {
     const termos = $('#i-termos').value.trim() || termoPadrao;
@@ -178,14 +183,14 @@ function dialogoPauta(v) {
 // =====================================================================
 // CANAIS
 // =====================================================================
-const CAMPOS = ['Nicho', 'Público', 'Formato', 'Persona', 'Voz (Voice Studio)', 'Estilo da voz', 'Tom', 'Plataformas', 'Frequência', 'Horários',
+const CAMPOS = ['Nicho', 'Público', 'Formato', 'Persona', 'Voz (Voice Studio)', 'Estilo da voz', 'Tom', 'Frequência', 'Horários',
   'Conteúdo para crianças (YouTube)', 'Hashtags fixas', 'Palavras-chave do nicho', 'Concorrentes de referência', 'Evitar'];
-const DICAS = { Formato: 'video-cartoon | video-low-poly | video-animado/<modo> (desenhado, estilos, 3d, avatarzinho)', Persona: 'só no video-low-poly', Horários: 'YouTube 18:00, TikTok 19:00 (America/Sao_Paulo)', 'Conteúdo para crianças (YouTube)': 'sim ou não (decisão sua)', Plataformas: 'YouTube Shorts, TikTok' };
+const DICAS = { Formato: 'video-cartoon | video-low-poly | video-animado/<modo> (desenhado, estilos, 3d, avatarzinho)', Persona: 'só no video-low-poly (ex.: mago)', Horários: '18:00 (ou 12:00, 18:00), horário de Brasília', Frequência: 'ex.: 1 por dia', 'Conteúdo para crianças (YouTube)': 'sim ou não (decisão sua)' };
 const avatar = (c) => (c.youtube?.foto ? `<img class="avatar" alt="" src="${esc(c.youtube.foto)}">` : `<span class="avatar">${esc((c.nome || '?').trim()[0]?.toUpperCase() || '?')}</span>`);
 
 function desenharCanais() {
   const el = $('#aba-canais');
-  el.innerHTML = `<div class="barra"><h2>Canais</h2><span class="fraco mini">${esc(E.raiz)}</span></div>
+  el.innerHTML = `${cabecalho({ titulo: 'Canais', circulos: circulosCanais(null), filtro: `<span class="fraco mini">Pasta dos canais: <code>${esc(E.raiz)}</code></span>`, dir: '<button class="btn prim" data-novo-canal>+ Novo canal</button>' })}
   <div class="grade-canais">${E.canais.map((c) => {
     const yt = c.youtube, r = c.resumo, semReceita = c.diario?.receita === 'sem-permissao';
     return `<article class="cartao canal">
@@ -207,11 +212,33 @@ function desenharCanais() {
         <button class="btn pequeno" data-yt="semana" data-canal="${esc(c.canal)}" title="Relatório da semana: o que repetir no próximo lote">Relatório da semana</button>
         <button class="btn pequeno fantasma" data-abrir="." data-canal="${esc(c.canal)}">Abrir pasta</button>
       </div></article>`;
-  }).join('')}
-  <button class="cartao novo-canal" id="novo-canal">+ Novo canal</button></div>
+  }).join('')}</div>
+  <section class="cartao config" id="config"><div class="lote-cab"><strong>Configuração deste PC</strong><span class="fraco mini">o que as skills precisam para produzir sozinhas</span><span class="acoes"><button class="btn pequeno" id="config-ver">Verificar de novo</button></span></div><div data-config class="fraco mini">Verificando…</div></section>
   <p class="fraco mini" style="margin-top:16px">Conectar YouTube abre o login do Google no navegador (escolha a conta e o canal certos). Precisa do <code>client_secret.json</code> da skill canal-publicacao. Para ver a receita estimada (AdSense), o login precisa ser feito depois desta versão: canais conectados antes mostram "sem receita" até reconectar.</p>`;
   $$('[data-perfil]', el).forEach((b) => { b.onclick = () => dialogoPerfil(canalDe(b.dataset.perfil)); });
-  $('#novo-canal').onclick = () => dialogoPerfil(null);
+  $('[data-novo-canal]', el).onclick = () => dialogoPerfil(null);
+  $$('[data-circulo]', el).forEach((b) => { b.onclick = () => dialogoPerfil(canalDe(b.dataset.circulo)); b.title = `Editar o perfil de ${nomeCanal(b.dataset.circulo)}`; });
+  $('#config-ver').onclick = () => desenharConfig(true);
+  desenharConfig();
+}
+let CONFIG = null;
+async function desenharConfig(forcar) {
+  if (!CONFIG || forcar) CONFIG = await get('/api/verificar').catch((e) => ({ itens: [], erro: e.message }));
+  desenharFaixaConfig();
+  const el = $('[data-config]'); if (!el) return;
+  if (CONFIG.erro) { el.textContent = CONFIG.erro; return; }
+  let grupo = '';
+  el.className = '';
+  el.innerHTML = CONFIG.itens.map((i) => {
+    const cab = i.grupo !== grupo ? `<div class="config-grupo">${esc((grupo = i.grupo))}</div>` : '';
+    return `${cab}<div class="config-item"><span class="tag ${i.ok ? 'bom' : i.obrigatorio ? 'ruim' : 'alerta'}">${i.ok ? '✓' : i.obrigatorio ? 'falta' : 'aviso'}</span><div><div>${esc(i.nome)} <span class="fraco mini">· ${esc(i.detalhe)}</span></div>${i.como ? `<div class="fraco mini">→ ${esc(i.como)}</div>` : ''}</div></div>`;
+  }).join('');
+}
+function desenharFaixaConfig() {
+  const f = $('#faixa-config'); if (!f || !CONFIG?.itens) return;
+  const faltam = CONFIG.itens.filter((i) => !i.ok && i.obrigatorio);
+  f.hidden = !faltam.length;
+  f.innerHTML = faltam.length ? `<strong>Falta configurar:</strong> ${faltam.map((i) => esc(i.nome)).join(' · ')} <a class="btn pequeno" href="#canais">Ver como resolver</a>` : '';
 }
 async function dialogoPerfil(c) {
   const v = (k) => esc(c?.campos[k] || '');
@@ -268,47 +295,61 @@ async function desenharProducao() {
   const agendados = todos.filter((v) => NO_AR.includes(v.status) && (v.status !== 'postado' || (v.postado?.data || '') >= limite))
     .sort((a, b) => String(a.agendamento?.youtube || a.postado?.publicaEm || a.postado?.data).localeCompare(String(b.agendamento?.youtube || b.postado?.publicaEm || b.postado?.data)));
   const emProd = lotes.filter((l) => l.videos.some((v) => EM_PRODUCAO.includes(v.status)));
-  const tresDias = new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10);
-  const tiktokTodos = E.canais.filter((c) => S.filtroProd === 'todos' || c.canal === S.filtroProd).flatMap((c) => (c.resumo?.tiktok || []).map((t) => ({ ...t, canal: c.canal })));
-  const tiktok = tiktokTodos.filter((t) => t.data >= tresDias).sort((a, b) => b.data.localeCompare(a.data)), tiktokVelhos = tiktokTodos.length - tiktok.length;
-  const subs = [['producao', 'Produção', emProd.reduce((s, l) => s + l.videos.filter((v) => EM_PRODUCAO.includes(v.status)).length, 0)], ['revisar', 'Revisar roteiros', revisar.length], ['fila', 'Fila de upload', fila.length], ['agendados', 'Agendados', agendados.length]];
+  const nProd = emProd.reduce((s, l) => s + l.videos.filter((v) => EM_PRODUCAO.includes(v.status)).length, 0), nSubir = fila.filter((v) => v.status === 'publicacao-ok').length;
+  const subs = [
+    ['producao', 'Em produção', nProd, nProd === 1 ? 'vídeo' : 'vídeos', 't-salvia', '<rect x="3" y="5" width="14" height="11" rx="2"/><path d="M3 9h14M7 5l2 4M12 5l2 4"/>'],
+    ['revisar', 'Roteiros para revisar', revisar.length, revisar.length === 1 ? 'roteiro' : 'roteiros', 't-oliva', '<path d="M4 16l1-4 8-8 3 3-8 8zM11 6l3 3"/>'],
+    ['fila', 'Fila de upload', fila.length, !nSubir ? (fila.length === 1 ? 'vídeo' : 'vídeos') : nSubir === fila.length ? 'prontos para subir' : `${nSubir} pronto${nSubir > 1 ? 's' : ''} para subir`, 't-veludo', '<path d="M10 14V4M6 8l4-4 4 4M4 16h12"/>'],
+    ['agendados', 'Agendados', agendados.length, 'nos próximos dias', 't-vermelho', '<rect x="3" y="4.5" width="14" height="12" rx="2"/><path d="M3 8.5h14M7 3v3M13 3v3"/>'],
+  ];
+  const filtroNome = S.filtroProd === 'todos' ? 'Todos os canais' : nomeCanal(S.filtroProd);
   el.innerHTML = `
-  <div class="barra">
-    <div class="chips"><button class="chip${S.filtroProd === 'todos' ? ' ativo' : ''}" data-filtro="todos">Todos os canais</button>${E.canais.map((c) => `<button class="chip${S.filtroProd === c.canal ? ' ativo' : ''}" data-filtro="${esc(c.canal)}">${esc(c.nome)}</button>`).join('')}</div>
-    <span class="espaco"></span>
-    <button class="btn" id="p-atualizar" title="Recalcula o status de cada vídeo a partir dos arquivos">Atualizar</button>
-    <button class="btn prim" id="p-novo">+ Novo lote</button>
-  </div>
-  ${tiktok.length ? `<div class="cartao faixa-hoje"><strong>Postar no TikTok:</strong>${tiktok.slice(0, 4).map((t) => `<span>${esc(t.titulo)} <span class="fraco mini">(${esc(nomeCanal(t.canal))})</span> <button class="btn pequeno fantasma" data-abrir="${esc(t.arquivo)}" data-canal="${esc(t.canal)}">Abrir pasta</button></span>`).join('<span class="fraco">·</span>')}${tiktok.length > 4 ? `<span class="fraco">+ ${tiktok.length - 4}</span>` : ''}<span class="fraco mini">Poste pelo app do TikTok e marque o link em Agendados${tiktokVelhos ? ` (lá também estão ${tiktokVelhos} mais antigo(s) sem link do TikTok)` : ''}.</span></div>` : ''}
-  <div class="subabas" role="tablist">${subs.map(([k, n, q]) => `<button data-sub="${k}" class="${S.sub === k ? 'ativa' : ''}">${n}<span class="contador">${q}</span></button>`).join('')}</div>
+  ${cabecalho({ titulo: 'Produção', circulos: circulosCanais(S.filtroProd),
+    filtro: `<button class="filtro-atual" data-filtro="todos" ${S.filtroProd === 'todos' ? 'disabled' : 'title="Mostrar todos os canais"'}>${esc(filtroNome)}</button>`,
+    dir: '<button class="btn" id="p-atualizar" title="Recalcula o status de cada vídeo a partir dos arquivos">Atualizar</button><button class="btn prim" id="p-novo">+ Novo lote</button>' })}
+  <div class="tiles" role="tablist">${subs.map(([k, n, q, u, t, ico]) => `<button class="tile ${t}${S.sub === k ? ' ativo' : ''}" data-sub="${k}" role="tab" aria-selected="${S.sub === k}"><span class="tile-ico"><svg viewBox="0 0 20 20" aria-hidden="true">${ico}</svg></span><span class="rot">${n}</span><span class="val">${q}<small>${esc(u)}</small></span></button>`).join('')}</div>
   <div id="p-conteudo"></div>`;
   $$('[data-filtro]', el).forEach((b) => { b.onclick = () => { S.filtroProd = b.dataset.filtro; desenharProducao(); }; });
+  $$('[data-circulo]', el).forEach((b) => { b.onclick = () => { S.filtroProd = S.filtroProd === b.dataset.circulo ? 'todos' : b.dataset.circulo; desenharProducao(); }; });
   $$('[data-sub]', el).forEach((b) => { b.onclick = () => { S.sub = b.dataset.sub; desenharProducao(); }; });
   $('#p-novo').onclick = () => dialogoNovoLote();
   $('#p-atualizar').onclick = tentar(async () => { for (const l of lotes) await post('/api/lote/acao', { canal: l.canal, lote: l.lote, acao: 'status' }); avisar('Atualizando o status dos lotes…'); atualizarTarefas(); });
   const alvo = $('#p-conteudo');
-  if (S.sub === 'producao') alvo.innerHTML = emProd.length ? emProd.map(htmlLote).join('') : `<div class="vazio"><h2>Nada em produção</h2><p>Clique em "+ Novo lote": o Claude escolhe as ideias da pauta, escreve os roteiros e para para você revisar.</p></div>`;
+  if (S.sub === 'producao') alvo.innerHTML = emProd.length ? emProd.map(htmlLote).join('') : `<div class="vazio"><h2>Nada em produção</h2><p>Clique em "+ Novo lote": o Claude escolhe as ideias da pauta e escreve os roteiros. Você revisa e aprova em "Revisar roteiros", clica em Produzir e o resto (voz, cenas, render, título e capa, calendário) roda sozinho.</p></div>`;
   if (S.sub === 'revisar') alvo.innerHTML = htmlRevisar(revisar, lotes);
   if (S.sub === 'fila') alvo.innerHTML = fila.length ? `<div class="grade-fila">${fila.map(htmlFila).join('')}</div>` : `<div class="vazio"><h2>Fila vazia</h2><p>Os vídeos aparecem aqui quando o MP4 e a publicação ficam prontos.</p></div>`;
-  if (S.sub === 'agendados') alvo.innerHTML = agendados.length ? `<div class="cartao"><div style="overflow:auto"><table><thead><tr><th>Quando</th><th>Vídeo</th><th>Canal</th><th>YouTube</th><th>TikTok</th></tr></thead><tbody>${agendados.map(htmlAgendado).join('')}</tbody></table></div></div>` : `<div class="vazio"><h2>Nada agendado</h2><p>Depois de subir pela Fila de upload, os vídeos aparecem aqui com a data em que vão ao ar.</p></div>`;
+  if (S.sub === 'agendados') alvo.innerHTML = agendados.length ? `<div class="cartao"><div style="overflow:auto"><table><thead><tr><th>Quando</th><th>Vídeo</th><th>Canal</th><th>YouTube</th></tr></thead><tbody>${agendados.map(htmlAgendado).join('')}</tbody></table></div></div>` : `<div class="vazio"><h2>Nada agendado</h2><p>Depois de subir pela Fila de upload, os vídeos aparecem aqui com a data em que vão ao ar.</p></div>`;
   ligarProducao(alvo, todos);
 }
 
+const producaoDe = (canal, lote) => (E.producoes || []).find((p) => p.canal === canal && p.lote === lote);
+function botaoProduzir(l, aprov) {
+  const p = producaoDe(l.canal, l.lote);
+  if (p && !p.fim) return `<button class="btn pequeno perigo" data-parar-prod="${esc(l.lote)}" data-canal="${esc(l.canal)}">Parar produção</button>`;
+  return `<button class="btn pequeno prim" data-produzir="${esc(l.lote)}" data-canal="${esc(l.canal)}"${aprov ? '' : ' disabled title="Aprove os roteiros primeiro (Revisar roteiros)"'} title="Voz, cenas, render, título, capa e calendário, um vídeo por vez">Produzir${aprov ? ` (${aprov})` : ''}</button>`;
+}
+function anel(p) { // progresso do vídeo em anel, com o número no meio
+  const r = 17, c = 2 * Math.PI * r, f = Math.max(0, Math.min(100, p || 0));
+  return `<span class="anel" role="img" aria-label="${f}% feito"><svg viewBox="0 0 40 40" aria-hidden="true"><circle class="trilho" cx="20" cy="20" r="${r}"/>${f ? `<circle class="feito" cx="20" cy="20" r="${r}" stroke-dasharray="${((f / 100) * c).toFixed(1)} ${c.toFixed(1)}"/>` : ''}</svg><span>${f}%</span></span>`;
+}
 function htmlLote(l) {
-  const t = tarefaDoLote(l.canal, l.lote), aprov = l.videos.filter((v) => v.roteiroAprovado && EM_PRODUCAO.includes(v.status)).length;
-  const prontos = l.videos.filter((v) => !EM_PRODUCAO.includes(v.status)).length;
+  const t = tarefaDoLote(l.canal, l.lote), aprov = l.videos.filter((v) => v.roteiroAprovado && (EM_PRODUCAO.includes(v.status) || v.status === 'pronto')).length;
+  const prontos = l.videos.filter((v) => !EM_PRODUCAO.includes(v.status)).length, prod = producaoDe(l.canal, l.lote);
   return `<section class="cartao lote">
     <div class="lote-cab"><strong>${esc(nomeCanal(l.canal))}</strong><span class="fraco">lote ${esc(l.lote)}</span><span class="tag">${prontos}/${l.videos.length} prontos</span>
       ${t ? `<span class="tag acento"><span class="rodando"></span> ${esc(t.estado === 'rodando' ? 'rodando' : 'na fila')}: ${esc(t.titulo.split(' · ')[0])}</span>` : ''}
       ${l.pendencias ? '<span class="tag alerta">pendências</span>' : ''}
       <span class="acoes">
-        <button class="btn pequeno prim" data-continuar="${esc(l.lote)}" data-canal="${esc(l.canal)}"${aprov ? '' : ' disabled title="Aprove os roteiros primeiro"'}>Continuar com Claude${aprov ? ` (${aprov})` : ''}</button>
-        <button class="btn pequeno" data-acao="narrar" data-lote="${esc(l.lote)}" data-canal="${esc(l.canal)}">Narrar</button>
-        <button class="btn pequeno" data-acao="render" data-lote="${esc(l.lote)}" data-canal="${esc(l.canal)}">Renderizar</button>
-        <button class="btn pequeno" data-acao="qa" data-lote="${esc(l.lote)}" data-canal="${esc(l.canal)}">QA</button>
-        <button class="btn pequeno" data-calendario="${esc(l.lote)}" data-canal="${esc(l.canal)}">Calendário</button>
+        ${botaoProduzir(l, aprov)}
+        <details class="mais"><summary class="btn pequeno fantasma">Etapas à mão</summary><div class="menu">
+          <button class="btn pequeno" data-acao="narrar" data-lote="${esc(l.lote)}" data-canal="${esc(l.canal)}" title="Gera as vozes que faltam no Voice Studio">Narrar</button>
+          <button class="btn pequeno" data-acao="render" data-lote="${esc(l.lote)}" data-canal="${esc(l.canal)}" title="Renderiza os vídeos com as cenas aprovadas (stills-ok)">Renderizar</button>
+          <button class="btn pequeno" data-acao="qa" data-lote="${esc(l.lote)}" data-canal="${esc(l.canal)}" title="Confere os MP4 (tela preta, silêncio, volume)">QA</button>
+          <button class="btn pequeno" data-calendario="${esc(l.lote)}" data-canal="${esc(l.canal)}" title="Datas e horários de cada vídeo">Calendário</button>
+        </div></details>
         <button class="btn pequeno fantasma" data-abrir="lotes/${esc(l.lote)}" data-canal="${esc(l.canal)}">Pasta</button>
       </span></div>
+    ${prod ? `<div class="faixa-prod${prod.fim ? ' fim' : ''}">${prod.fim ? (prod.parado ? 'Produção automática parada.' : 'Produção automática terminou.') : '<span class="rodando"></span> Produção automática:'} ${Object.entries(prod.videos).map(([id, x]) => `<span class="tag${x.etapa === 'parou' ? ' ruim' : x.etapa === 'pronto para subir' ? ' bom' : ''}" title="${esc(x.erro || '')}">${esc(id)}: ${esc(x.etapa)}</span>`).join(' ')}</div>` : ''}
     ${l.pendencias ? `<div class="pendencias" style="margin-top:12px"><strong>Perguntas que o Claude deixou (pendencias.md):</strong>\n${esc(l.pendencias)}</div>` : ''}
     ${l.videos.map((v) => {
       const cls = v.status === 'erro' || v.qa?.ok === false ? 'erro' : NA_FILA.includes(v.status) || NO_AR.includes(v.status) ? 'pronta' : '';
@@ -316,9 +357,9 @@ function htmlLote(l) {
         ${v.capa ? `<img class="mini-capa" alt="" loading="lazy" src="${arquivo(l.canal, v.capa)}">` : `<span class="mini-capa">${esc(v.id)}</span>`}
         <div style="min-width:0"><div class="titulo" title="${esc(v.titulo)}">${esc(v.id)} · ${esc(v.titulo)}</div>
           <div class="sub">${esc(v.formato || '')}${v.molde ? ` · gancho: ${esc(E.moldes[v.molde] || v.molde)}${v.moldeAuto ? '*' : ''}` : ''}${v.gancho ? ` · “${esc(v.gancho)}”` : ''}</div></div>
-        <div class="etapa ${cls}"><span>${esc(etapa(v))} · <span class="num">${v.progresso}%</span>${v.qa ? ` ${v.qa.ok ? (v.qa.avisos.length ? '<span class="tag alerta">QA com aviso</span>' : '<span class="tag bom">QA ok</span>') : `<span class="tag ruim" title="${esc(v.qa.falhas.join('; '))}">QA falhou</span>`}` : ''}</span><span class="barra"><i style="width:${v.progresso}%"></i></span></div>
+        <div class="etapa ${cls}">${anel(v.progresso)}<span class="txt"><span>${esc(etapa(v))}</span>${v.qa ? (v.qa.ok ? (v.qa.avisos.length ? '<span class="tag alerta">QA com aviso</span>' : '<span class="tag bom">QA ok</span>') : `<span class="tag ruim" title="${esc(v.qa.falhas.join('; '))}">QA falhou</span>`) : ''}</span></div>
         <div class="acoes">${v.status === 'roteiro' && !v.roteiroAprovado && v.roteiro ? `<button class="btn pequeno" data-ir-sub="revisar">Revisar</button>` : ''}
-          ${v.status === 'erro' ? `<button class="btn pequeno" data-log-lote="${esc(l.lote)}" data-canal="${esc(l.canal)}">Ver log</button>` : ''}
+          ${v.status === 'erro' || prod?.videos[v.id]?.etapa === 'parou' ? `<button class="btn pequeno" data-log-lote="${esc(l.lote)}" data-canal="${esc(l.canal)}" title="${esc(prod?.videos[v.id]?.erro || '')}">Ver log</button>` : ''}
           <button class="btn pequeno fantasma" data-abrir="${esc(v.pasta)}" data-canal="${esc(l.canal)}" title="Abrir a pasta do vídeo">Pasta</button></div>
       </div>`;
     }).join('')}</section>`;
@@ -326,7 +367,7 @@ function htmlLote(l) {
 
 function htmlRevisar(lista, lotes) {
   const aprovadosPorLote = lotes.map((l) => ({ l, n: l.videos.filter((v) => v.roteiroAprovado && EM_PRODUCAO.includes(v.status)).length })).filter((x) => x.n);
-  const prontos = aprovadosPorLote.length ? `<div class="cartao faixa-hoje" style="border-left-color:var(--bom)">${aprovadosPorLote.map(({ l, n }) => `<span><strong>${n}</strong> aprovado(s) em ${esc(nomeCanal(l.canal))} · lote ${esc(l.lote)}</span> <button class="btn pequeno prim" data-continuar="${esc(l.lote)}" data-canal="${esc(l.canal)}">Continuar com Claude</button>`).join('<span class="fraco">·</span>')}</div>` : '';
+  const prontos = aprovadosPorLote.length ? `<div class="cartao faixa-hoje" style="border-left-color:var(--bom)">${aprovadosPorLote.map(({ l, n }) => `<span><strong>${n}</strong> aprovado(s) em ${esc(nomeCanal(l.canal))} · lote ${esc(l.lote)}</span> ${botaoProduzir(l, n)}`).join('<span class="fraco">·</span>')}</div>` : '';
   if (!lista.length) return prontos + `<div class="vazio"><h2>Nenhum roteiro esperando revisão</h2><p>Quando o Claude terminar os roteiros de um lote novo, eles aparecem aqui para você ler, ajustar e aprovar.</p></div>`;
   const grupos = {};
   for (const v of lista) (grupos[`${v.canal}|${v.lote}`] ||= []).push(v);
@@ -363,18 +404,26 @@ function htmlFila(v) {
 
 function htmlAgendado(v) {
   const q = v.agendamento?.youtube || v.postado?.publicaEm || v.postado?.data;
-  const yt = v.youtube?.url || v.postado?.youtube, tt = v.postado?.tiktok;
+  const yt = v.youtube?.url || v.postado?.youtube;
   return `<tr><td class="num">${esc(q?.length > 10 ? quando(q) : dataCurta(q))}</td>
     <td>${esc(v.titulo)} <span class="tag">${esc(etapa(v))}</span></td><td class="fraco">${esc(nomeCanal(v.canal))}</td>
-    <td>${yt ? `<a href="${esc(yt)}" target="_blank" rel="noopener noreferrer">abrir ↗</a>` : '—'}</td>
-    <td>${tt ? `<a href="${esc(tt)}" target="_blank" rel="noopener noreferrer">abrir ↗</a>` : `<button class="btn pequeno" data-tt="${esc(v.id)}" data-lote="${esc(v.lote)}" data-canal="${esc(v.canal)}">Marcar postado</button>`}</td></tr>`;
+    <td>${yt ? `<a href="${esc(yt)}" target="_blank" rel="noopener noreferrer">abrir ↗</a>` : '—'}</td></tr>`;
 }
 
 function ligarProducao(el, todos) {
   const achar = (b) => todos.find((v) => v.id === b.dataset.seo && v.lote === b.dataset.lote && v.canal === b.dataset.canal);
   $$('[data-ir-sub]', el).forEach((b) => { b.onclick = () => { S.sub = b.dataset.irSub; desenharProducao(); }; });
   $$('[data-acao]', el).forEach((b) => { b.onclick = tentar(async () => { await post('/api/lote/acao', { canal: b.dataset.canal, lote: b.dataset.lote, acao: b.dataset.acao }); avisar(`${b.textContent.trim()}: na fila de tarefas.`); atualizarTarefas(true); }); });
-  $$('[data-continuar]', el).forEach((b) => { b.onclick = () => pedirClaude({ tipo: 'continuar', canal: b.dataset.canal, lote: b.dataset.continuar }, 'Continuar a produção'); });
+  $$('[data-produzir]', el).forEach((b) => { b.onclick = tentar(async () => {
+    if (!E.claude) return pedirClaude({ tipo: 'continuar', canal: b.dataset.canal, lote: b.dataset.produzir }, 'Produzir o lote');
+    await post('/api/produzir', { canal: b.dataset.canal, lote: b.dataset.produzir });
+    avisar('Produção automática começou: um vídeo por vez, acompanhe aqui e em Tarefas.', 'bom'); await carregar(); desenharProducao(); atualizarTarefas(true);
+  }); });
+  $$('[data-parar-prod]', el).forEach((b) => { b.onclick = tentar(async () => {
+    if (!confirm('Parar a produção automática deste lote? O que já foi feito fica salvo; "Produzir" de novo continua de onde parou.')) return;
+    await post('/api/produzir', { canal: b.dataset.canal, lote: b.dataset.pararProd, parar: true });
+    avisar('Produção parada.'); await carregar(); desenharProducao(); atualizarTarefas(true);
+  }); });
   $$('[data-preparar]', el).forEach((b) => { b.onclick = () => pedirClaude({ tipo: 'publicacao', canal: b.dataset.canal, lote: b.dataset.lote, ids: b.dataset.preparar }, 'Preparar a publicação'); });
   $$('[data-calendario]', el).forEach((b) => { b.onclick = () => dialogoCalendario(b.dataset.canal, b.dataset.calendario); });
   $$('[data-log-lote]', el).forEach((b) => { b.onclick = () => { abrirGaveta(); const t = (E.tarefas || []).find((x) => x.canal === b.dataset.canal && x.lote === b.dataset.logLote); if (t) mostrarLog(t.id); }; });
@@ -386,16 +435,10 @@ function ligarProducao(el, todos) {
     await post('/api/lote/acao', { canal: v.canal, lote: v.lote, acao: 'enviar', ids: [v.id], ...(v.qa?.ok === false ? { forcar: true } : {}) });
     avisar('Enviando… acompanhe em Tarefas.'); atualizarTarefas(true);
   }); });
-  $$('[data-tt]', el).forEach((b) => { b.onclick = tentar(async () => {
-    const url = prompt('Link do vídeo no TikTok:'); if (!url) return;
-    if (!/^https:\/\/(www\.|vm\.|m\.)?tiktok\.com\//.test(url.trim())) return avisar('Isso não parece um link do TikTok.', 'ruim');
-    await post('/api/lote/acao', { canal: b.dataset.canal, lote: b.dataset.lote, acao: 'postado', id: b.dataset.tt, tt: url.trim() });
-    avisar('Marcado. Atualiza em instantes.', 'bom'); atualizarTarefas(true);
-  }); });
   $$('[data-aprovar-todos]', el).forEach((b) => { b.onclick = tentar(async () => {
     if (!confirm(`Aprovar os ${b.dataset.ids.split(',').length} roteiros deste lote como estão?`)) return;
     await post('/api/roteiro/aprovar', { canal: b.dataset.canal, lote: b.dataset.aprovarTodos, ids: b.dataset.ids.split(',') });
-    avisar('Roteiros aprovados. Agora é só "Continuar com Claude".', 'bom'); desenharProducao();
+    avisar('Roteiros aprovados. Agora é só clicar em Produzir.', 'bom'); desenharProducao();
   }); });
   $$('[data-rot]', el).forEach((box) => {
     const ta = $('textarea', box), d = box.dataset;
@@ -419,16 +462,14 @@ function dialogoSEO(v) {
     ${p.alternativos?.length ? `<div class="chips">${p.alternativos.map((t) => `<button type="button" class="chip" data-alt="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}
     <label class="campo"><span>Descrição (<span data-n="descricao">0</span>/5000)</span><textarea name="descricao" rows="6" maxlength="5000">${esc(p.descricao)}</textarea></label>
     <label class="campo">Tags (separadas por vírgula)<input name="tags" value="${esc((p.tags || []).join(', '))}"></label>
-    <label class="campo">Legenda do TikTok<textarea name="legendaTT" rows="2">${esc(p.legendaTT)}</textarea></label>
-    <div class="form2"><label class="campo">Sai no YouTube<input type="datetime-local" name="yt" value="${paraLocal(ag.youtube)}"></label>
-      <label class="campo">Lembrete do TikTok<input type="datetime-local" name="tt" value="${paraLocal(ag.tiktok)}"></label></div>
+    <label class="campo">Vai ao ar em<input type="datetime-local" name="yt" value="${paraLocal(ag.youtube)}"></label>
     ${v.capas.length > 1 ? `<div class="campo"><span class="fraco mini">Capa</span><div class="capas-opcoes">${v.capas.map((c) => `<label><input type="radio" name="capa" value="${esc(c)}"${c === v.capa ? ' checked' : ''}><img alt="" src="${arquivo(v.canal, c)}"><span>${esc(c.split('/').pop().replace(/^capa-vertical-?|\.\w+$/g, '') || 'principal')}</span></label>`).join('')}</div></div>` : ''}
     <pre class="pedido" data-validacao hidden></pre>
     <div class="rodape"><button class="btn" value="cancelar" formnovalidate>Fechar</button><button class="btn prim" value="ok">Salvar e validar</button></div>`,
   async (f) => {
     const capa = f.querySelector('input[name=capa]:checked')?.value;
-    const r = await put('/api/publicacao', { canal: v.canal, lote: v.lote, id: v.id, titulo: f.titulo.value, descricao: f.descricao.value, tags: f.tags.value.split(','), legendaTT: f.legendaTT.value,
-      agendamento: { ...(f.yt.value ? { youtube: comFuso(f.yt.value) } : {}), ...(f.tt.value ? { tiktok: comFuso(f.tt.value) } : {}) }, ...(capa && capa !== v.capa ? { capa } : {}) });
+    const r = await put('/api/publicacao', { canal: v.canal, lote: v.lote, id: v.id, titulo: f.titulo.value, descricao: f.descricao.value, tags: f.tags.value.split(','),
+      agendamento: f.yt.value ? { youtube: comFuso(f.yt.value) } : null, ...(capa && capa !== v.capa ? { capa } : {}) });
     const pre = f.querySelector('[data-validacao]'); pre.hidden = false; pre.textContent = r.validacao || (r.ok ? 'Sem erros.' : '');
     avisar(r.ok ? 'Salvo e validado.' : 'Salvo, mas a validação achou erro: veja abaixo.', r.ok ? 'bom' : 'ruim');
     return !r.ok; // com erro, mantém o diálogo aberto
@@ -440,17 +481,16 @@ function dialogoSEO(v) {
 }
 
 function dialogoCalendario(canal, lote) {
-  const h = canalDe(canal)?.campos['Horários'] || '', yt = /youtube\s*(\d{1,2}:\d{2})/i.exec(h)?.[1] || '18:00', tt = /tiktok\s*(\d{1,2}:\d{2})/i.exec(h)?.[1] || '19:00';
-  const amanha = new Date(Date.now() + 864e5), d = `${amanha.getFullYear()}-${String(amanha.getMonth() + 1).padStart(2, '0')}-${String(amanha.getDate()).padStart(2, '0')}`;
+  const c = canalDe(canal), h = c?.campos['Horários'] || '', freq = c?.campos['Frequência'] || '';
   const off = -new Date().getTimezoneOffset(), fuso = `${off >= 0 ? '+' : '-'}${String(Math.floor(Math.abs(off) / 60)).padStart(2, '0')}:${String(Math.abs(off) % 60).padStart(2, '0')}`;
   abrirDialogo(`<h2>Calendário · ${esc(nomeCanal(canal))} · lote ${esc(lote)}</h2>
-    <p class="fraco mini" style="margin:0">Distribui os vídeos do lote, um por dia (ou mais), a partir da data. Grava o agendamento em cada vídeo; o envio continua sendo pelo botão Subir.</p>
-    <div class="form2"><label class="campo">Começa em<input type="date" name="inicio" value="${d}" required></label><label class="campo">Vídeos por dia<input type="number" name="porDia" min="1" max="6" value="1"></label>
-      <label class="campo">Horário(s) YouTube<input name="yt" value="${esc(yt)}" placeholder="18:00 ou 12:00,18:00"></label><label class="campo">Horário(s) TikTok<input name="tt" value="${esc(tt)}"></label>
+    <p class="fraco mini" style="margin:0">Deixe em branco para usar o perfil do canal (horários: <strong>${esc(h || '18:00')}</strong>${freq ? `, ${esc(freq)}` : ''}), começando no dia seguinte ao último vídeo já agendado. A produção automática já faz isso sozinha no fim; use aqui para mudar. O que já subiu não muda de data.</p>
+    <div class="form2"><label class="campo">Começa em (opcional)<input type="date" name="inicio"></label><label class="campo">Vídeos por dia (opcional)<input type="number" name="porDia" min="1" max="6" placeholder="do perfil"></label>
+      <label class="campo">Horário(s) (opcional)<input name="yt" placeholder="ex.: 18:00 ou 12:00,18:00"></label>
       <label class="campo">Pular dias<input name="pular" placeholder="ex.: sab,dom"></label><label class="campo">Fuso<input name="fuso" value="${fuso}"></label></div>
     <div class="rodape"><button class="btn" value="cancelar" formnovalidate>Cancelar</button><button class="btn prim" value="ok">Montar calendário</button></div>`,
   async (f) => {
-    await post('/api/lote/acao', { canal, lote, acao: 'calendario', inicio: f.inicio.value, yt: f.yt.value, tt: f.tt.value, 'por-dia': f.porDia.value, pular: f.pular.value, fuso: f.fuso.value });
+    await post('/api/lote/acao', { canal, lote, acao: 'calendario', inicio: f.inicio.value, yt: f.yt.value, 'por-dia': f.porDia.value, pular: f.pular.value, fuso: f.fuso.value });
     avisar('Montando o calendário…'); atualizarTarefas(true);
   });
 }
@@ -463,7 +503,7 @@ function dialogoNovoLote() {
     <div class="form2"><label class="campo">Canal<select name="canal">${opcoesCanais(c0)}</select></label><label class="campo">Quantos vídeos<input type="number" name="quantidade" min="1" max="30" value="7"></label></div>
     <div class="campo"><span class="fraco mini">Ideias da pauta (opcional: sem marcar nenhuma, ele pega as de prioridade alta)</span><div class="lista-ideias" data-ideias>${lista(c0)}</div></div>
     <label class="campo">Pedido extra (opcional)<textarea name="extra" rows="2" placeholder="ex.: metade em vídeo-cartoon, evite temas de guerra"></textarea></label>
-    <p class="fraco mini" style="margin:0">O Claude monta o lote e escreve os roteiros, e para. Você revisa em "Revisar roteiros" e depois clica em "Continuar com Claude".</p>
+    <p class="fraco mini" style="margin:0">O Claude monta o lote e escreve os roteiros, e para. Você revisa em "Revisar roteiros", aprova e clica em <strong>Produzir</strong>: voz, cenas, render, título, capa e calendário seguem sozinhos. Subir no YouTube é sempre um clique seu.</p>
     <div class="rodape"><button class="btn" value="cancelar" formnovalidate>Cancelar</button><button class="btn prim" value="ok">Criar lote</button></div>`,
   async (f) => {
     const marcadas = $$('[data-ideias] input:checked', f).map((i) => { const p = canalDe(f.canal.value).pauta.find((x) => String(x.n) === i.value); return `#${p.n} "${p.ideia}"`; });
@@ -523,23 +563,24 @@ function desenharPainel() {
   const total = Object.values(porDia).sort((a, b) => a.dia.localeCompare(b.dia));
   const receitaAlguma = com.some((c) => S.diarios[c.canal].receita === 'ok');
   el.innerHTML = `
-  <div class="barra"><h2>Painel</h2><span class="espaco"></span>
-    <div class="periodo chips">${[7, 28, 90, 365].map((d) => `<button class="chip${d === dias ? ' ativo' : ''}" data-periodo="${d}">${d} dias</button>`).join('')}</div></div>
+  ${cabecalho({ titulo: 'Painel', circulos: circulosCanais(null), filtro: `<span class="fraco mini">${com.length ? `${com.length} de ${E.canais.length} canal(is) com números` : 'Conecte o YouTube de um canal para ver os números'}</span>`,
+    dir: `<div class="periodo chips" role="group" aria-label="Período">${[7, 28, 90, 365].map((d) => `<button class="chip${d === dias ? ' ativo' : ''}" data-periodo="${d}" aria-pressed="${d === dias}">${d} dias</button>`).join('')}</div>` })}
   ${com.length ? `<div class="totais">${kpisHTML(janela(total, dias), receitaAlguma)}<div class="fraco mini" style="margin-top:6px">Todos os canais conectados · últimos ${dias} dias · o YouTube Analytics leva 2-3 dias para fechar os números${receitaAlguma ? ' · receita estimada em R$ (AdSense, antes de impostos)' : ''}</div></div>` : ''}
   ${[...E.canais].sort((a, b) => (soma(janela(S.diarios[b.canal]?.serie, dias).atual, 'views') || 0) - (soma(janela(S.diarios[a.canal]?.serie, dias).atual, 'views') || 0)).map((c) => cartaoPainel(c, dias)).join('')}`;
   $$('[data-periodo]', el).forEach((b) => { b.onclick = () => { S.periodo = +b.dataset.periodo; localStorage.setItem('periodo', S.periodo); desenharPainel(); }; });
-  $$('[data-grafico]', el).forEach((g) => grafico(g, S.diarios[g.dataset.grafico].serie.slice(-dias)));
+  $$('[data-circulo]', el).forEach((b) => { b.onclick = () => $(`[data-painel-canal="${CSS.escape(b.dataset.circulo)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); b.title = `Ir para ${nomeCanal(b.dataset.circulo)}`; });
+  $$('[data-grafico]', el).forEach((g) => grafico(g, S.diarios[g.dataset.grafico].serie.slice(-dias), true));
 }
 function cartaoPainel(c, dias) {
   const d = S.diarios[c.canal], r = c.resumo, yt = c.youtube;
   const cab = `<div class="cab">${avatar(c)}<div><h3>${esc(c.nome)}</h3><div class="fraco mini">${yt ? `${num(+yt.inscritos)} inscritos · ${num(+yt.videos)} vídeos` : 'YouTube não conectado'}${d ? ` · números de ${new Date(d.em).toLocaleDateString('pt-BR')}` : ''}</div></div>
     <span class="espaco"></span>${yt?.id ? `<a class="btn pequeno fantasma" href="https://www.youtube.com/channel/${encodeURIComponent(yt.id)}" target="_blank" rel="noopener noreferrer">Abrir canal ↗</a>` : ''}
     ${c.logado ? `<button class="btn pequeno" data-yt="numeros" data-canal="${esc(c.canal)}">Atualizar números</button>` : `<button class="btn pequeno prim" data-yt="login" data-canal="${esc(c.canal)}">Conectar YouTube</button>`}</div>`;
-  if (!d?.serie?.length) return `<section class="cartao canal-painel">${cab}<div class="vazio" style="padding:28px"><p style="margin:0">${c.logado ? 'Ainda sem a série diária do canal. Clique em "Atualizar números" (busca até 2 anos de views, horas, inscritos e receita).' : 'Conecte o YouTube deste canal para ver views, tempo de exibição, inscritos e receita estimada.'}</p></div></section>`;
+  if (!d?.serie?.length) return `<section class="cartao canal-painel" data-painel-canal="${esc(c.canal)}">${cab}<div class="vazio" style="padding:28px"><p style="margin:0">${c.logado ? 'Ainda sem a série diária do canal. Clique em "Atualizar números" (busca até 2 anos de views, horas, inscritos e receita).' : 'Conecte o YouTube deste canal para ver views, tempo de exibição, inscritos e receita estimada.'}</p></div></section>`;
   const ws = janela(d.serie, dias), va = soma(ws.atual, 'views'), vb = soma(ws.anterior, 'views');
   const comp = vb ? ` · ${Math.abs(Math.round(((va - vb) / vb) * 100))} % ${va >= vb ? 'a mais' : 'a menos'} do que no período anterior` : '';
   const moldes = (r?.moldes || []).filter((m) => m.ret3 != null).slice(0, 5), max = Math.max(...moldes.map((m) => m.ret3), 1);
-  return `<section class="cartao canal-painel">${cab}
+  return `<section class="cartao canal-painel" data-painel-canal="${esc(c.canal)}">${cab}
     ${kpisHTML(ws, d.receita === 'ok')}
     ${d.receita === 'sem-permissao' ? '<div class="fraco mini">Sem receita: este canal foi conectado antes da permissão de receita. Em Canais, clique em "Reconectar (ver receita)".</div>' : d.receita === 'indisponivel' ? '<div class="fraco mini">Sem receita: o YouTube não devolveu receita para este canal (ainda não monetizado?).</div>' : ''}
     <div><div class="grafico" data-grafico="${esc(c.canal)}"></div><div class="legenda-graf">Visualizações por dia · últimos ${dias} dias${comp}</div></div>
@@ -548,36 +589,44 @@ function cartaoPainel(c, dias) {
       <div class="insight"><h3>Para o próximo lote</h3><ul>${r.recomendacoes.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div></div>` : ''}
   </section>`;
 }
-function grafico(el, serie) {
-  const W = Math.max(el.clientWidth, 300), H = 190, m = { t: 10, r: 8, b: 22, l: 44 }, w = W - m.l - m.r, h = H - m.t - m.b;
+function grafico(el, serie, entrar) { // colunas por dia; a maior fica realçada e a linha tracejada vermelha marca o máximo
+  const W = Math.max(el.clientWidth, 300), H = 230, m = { t: 34, r: 8, b: 24, l: 46 }, w = W - m.l - m.r, h = H - m.t - m.b;
   if (!serie.length) { el.innerHTML = ''; return; }
-  const max = Math.max(...serie.map((x) => x.views), 1), passo = Math.pow(10, Math.floor(Math.log10(max))), topo = Math.ceil(max / passo) * passo;
-  const x = (i) => m.l + (serie.length === 1 ? w / 2 : (i / (serie.length - 1)) * w), y = (v) => m.t + h - (v / topo) * h;
-  const pts = serie.map((p, i) => `${x(i).toFixed(1)},${y(p.views).toFixed(1)}`);
-  const ticks = [0, 0.5, 1].map((f) => topo * f);
-  const xs = [0, Math.floor((serie.length - 1) / 2), serie.length - 1].filter((v, i, a) => a.indexOf(v) === i);
-  const id = 'g' + Math.random().toString(36).slice(2);
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Visualizações por dia">
-    <defs><linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--acento)" stop-opacity=".28"/><stop offset="1" stop-color="var(--acento)" stop-opacity="0"/></linearGradient></defs>
-    ${ticks.map((t) => `<line class="grade" x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}"/><text class="eixo" x="${m.l - 6}" y="${y(t) + 4}" text-anchor="end">${num(t)}</text>`).join('')}
-    ${xs.map((i) => `<text class="eixo" x="${x(i)}" y="${H - 4}" text-anchor="${i === 0 ? 'start' : i === serie.length - 1 ? 'end' : 'middle'}">${dataCurta(serie[i].dia)}</text>`).join('')}
-    <path d="M${pts[0]} L${pts.join(' L')} L${x(serie.length - 1)},${y(0)} L${x(0)},${y(0)} Z" fill="url(#${id})"/>
-    <polyline class="linha-serie" points="${pts.join(' ')}"/>
-    <line class="mira" y1="${m.t}" y2="${m.t + h}" visibility="hidden"/><circle class="ponto" r="4" visibility="hidden"/>
+  const max = Math.max(...serie.map((x) => x.views), 1), passo = Math.pow(10, Math.floor(Math.log10(max))), topo = Math.ceil((max * 1.08) / passo) * passo;
+  const n = serie.length, larg = w / n, gap = n > 120 ? 0.5 : n > 40 ? 1.5 : Math.min(10, larg * 0.22), bw = Math.max(1, larg - gap), raio = Math.min(8, bw / 2);
+  const x = (i) => m.l + i * larg + gap / 2, y = (v) => m.t + h - (v / topo) * h;
+  const iMax = serie.reduce((best, p, i) => (p.views > serie[best].views ? i : best), 0);
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => topo * f);
+  const xs = n <= 10 ? serie.map((_, i) => i) : [0, Math.floor((n - 1) / 2), n - 1];
+  const col = (p, i) => {
+    const yy = y(p.views), hh = Math.max(m.t + h - yy, p.views ? 2 : 0), r = Math.min(raio, hh / 2), topoY = m.t + h - hh;
+    return `<path class="coluna${i === iMax ? ' realce' : ''}" style="animation-delay:${Math.min(i * 12, 400)}ms" d="M${x(i)},${m.t + h} V${topoY + r} q0,-${r} ${r},-${r} H${x(i) + bw - r} q${r},0 ${r},${r} V${m.t + h} Z"/>`;
+  };
+  const pilula = (cx, cy, txt, cls) => { const tw = txt.length * 7 + 18; return `<g class="${cls}" transform="translate(${(cx - tw / 2).toFixed(1)},${(cy - 11).toFixed(1)})"><rect width="${tw}" height="22" rx="11"/><text x="${tw / 2}" y="15" text-anchor="middle">${esc(txt)}</text></g>`; };
+  const rotuloEm = (i) => pilula(Math.min(W - m.r - 30, Math.max(m.l + 30, x(i) + bw / 2)), Math.max(12, y(serie[i].views) - 16), num(serie[i].views), 'rotulo');
+  el.classList.toggle('entrando', !!entrar);
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Visualizações por dia; o maior dia teve ${nf.format(max)} views">
+    ${ticks.map((t) => `<line class="grade" x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}"/><text class="eixo" x="${m.l - 8}" y="${y(t) + 4}" text-anchor="end">${num(t)}</text>`).join('')}
+    ${xs.map((i) => `<text class="eixo" x="${x(i) + bw / 2}" y="${H - 6}" text-anchor="${n > 10 && i === 0 ? 'start' : n > 10 && i === n - 1 ? 'end' : 'middle'}">${n <= 10 ? DIAS[new Date(serie[i].dia + 'T12:00:00').getDay()] : dataCurta(serie[i].dia)}</text>`).join('')}
+    ${serie.map(col).join('')}
+    <line class="maxima" x1="${m.l}" x2="${W - m.r}" y1="${y(max)}" y2="${y(max)}"/>
+    ${pilula(m.l + 22, y(max), 'máx', 'pilula')}
+    <g data-rotulo>${rotuloEm(iMax)}</g>
     <rect x="${m.l}" y="${m.t}" width="${w}" height="${h}" fill="transparent"/></svg>`;
-  const svg = $('svg', el), mira = $('.mira', svg), ponto = $('.ponto', svg), dica = $('#dica');
+  setTimeout(() => el.classList.remove('entrando'), 900);
+  const svg = $('svg', el), dica = $('#dica'), cols = $$('.coluna', svg), rot = $('[data-rotulo]', svg);
+  const realcar = (i) => { cols.forEach((c, k) => c.classList.toggle('realce', k === i)); rot.innerHTML = rotuloEm(i); };
   svg.onmousemove = (ev) => {
     const r = svg.getBoundingClientRect(), px = ((ev.clientX - r.left) / r.width) * W;
-    const i = Math.max(0, Math.min(serie.length - 1, Math.round(((px - m.l) / w) * (serie.length - 1)))), p = serie[i];
-    mira.setAttribute('x1', x(i)); mira.setAttribute('x2', x(i)); mira.setAttribute('visibility', 'visible');
-    ponto.setAttribute('cx', x(i)); ponto.setAttribute('cy', y(p.views)); ponto.setAttribute('visibility', 'visible');
+    const i = Math.max(0, Math.min(n - 1, Math.floor((px - m.l) / larg))), p = serie[i];
+    realcar(i);
     const d = new Date(p.dia + 'T12:00:00');
     dica.innerHTML = `<div class="fraco">${DIAS[d.getDay()]} ${dataCurta(p.dia)}</div><strong>${nf.format(p.views)}</strong> views<div class="fraco">${horas(p.minutos)} · ${p.ganhos - p.perdidos >= 0 ? '+' : ''}${p.ganhos - p.perdidos} inscritos${p.receita != null ? ` · ${reais(p.receita)}` : ''}</div>`;
     dica.hidden = false;
     const dx = ev.clientX + 14 + dica.offsetWidth > innerWidth ? ev.clientX - dica.offsetWidth - 14 : ev.clientX + 14;
     dica.style.left = dx + 'px'; dica.style.top = ev.clientY - 10 + 'px';
   };
-  svg.onmouseleave = () => { mira.setAttribute('visibility', 'hidden'); ponto.setAttribute('visibility', 'hidden'); dica.hidden = true; };
+  svg.onmouseleave = () => { realcar(iMax); dica.hidden = true; };
 }
 let redim; window.addEventListener('resize', () => { clearTimeout(redim); redim = setTimeout(() => { if (S.aba === 'painel') $$('[data-grafico]').forEach((g) => grafico(g, S.diarios[g.dataset.grafico].serie.slice(-S.periodo))); }, 150); });
 
@@ -655,5 +704,6 @@ document.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.ta
   try { await carregar(); } catch (e) { document.querySelector('main').innerHTML = `<div class="vazio"><h2>Não consegui falar com o app</h2><p>${esc(e.message)}</p></div>`; return; }
   ultimas = new Map(E.tarefas.map((t) => [t.id, t.estado]));
   await irPara(location.hash.slice(1) || 'producao');
+  if (!CONFIG) desenharConfig();
   atualizarTarefas();
 })();

@@ -1,7 +1,7 @@
 """Junta imagem + vozes + ambiente e deixa o volume em -14 LUFS (ganho medido + limitador, pico <= -1.5 dBTP).
 
-  python finalize.py <pasta-do-video> [reels|tiktok]
-  -> <pasta>/out/<nome>_<variante>.mp4 e copia em ~/Documents/Mascote/prontos/<nome>.mp4 (reels) / <nome>_tiktok.mp4
+  python finalize.py <pasta-do-video> [reels]
+  -> <pasta>/out/<nome>_<variante>.mp4 e copia em ~/Documents/Mascote/prontos/<nome>.mp4 (reels)
 
 As vozes entram no instante "inicio_audio" de cada fala do tempo.json. O ambiente abaixa sozinho embaixo da fala (sidechain).
 Adaptado de lowpoly-reel (c) 2026 Stochos, licenca MIT.

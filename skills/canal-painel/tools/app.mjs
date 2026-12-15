@@ -1,6 +1,12 @@
-// Central dos Canais: app local (só neste PC) com abas Ideias, Canais, Produção e Painel. Os botões rodam as
-// ferramentas das outras skills numa fila de tarefas; o que pede criatividade (roteiros, publicação, pesquisa)
-// vai para o Claude Code em modo não interativo (claude -p), que para nos pontos em que você aprova.
+// Dark Shark: app local (só neste PC) com abas Ideias, Canais, Produção e Painel. Os botões rodam as
+// ferramentas das outras skills numa fila de tarefas; o que pede criatividade (roteiros, cenas, publicação, pesquisa)
+// vai para o Claude Code em modo não interativo (claude -p). Você só aprova os roteiros e clica em Subir.
+//
+// Produção automática ("Produzir"): cada vídeo de roteiro aprovado passa por
+//   montar (Claude: narração, timing, cenas, stills → "stills-ok") → render (lote.mjs) → publicar (Claude: título,
+//   descrição, capas → "publicacao-ok"), e no fim o calendário (lote.mjs calendario, horários do canal.md).
+// O Claude trabalha um vídeo por vez e o render roda em paralelo (o vídeo 1 renderiza enquanto o 2 é montado).
+// Se o app fechar no meio, "Produzir" de novo continua de onde cada vídeo parou (o estado vem dos arquivos).
 //
 //   node app.mjs [<pastaDosCanais>] [--porta 3901] [--nao-abrir]
 //
@@ -18,6 +24,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { AQUI, canaisEm, lerCanal, lerJSON, hoje } from './dados.mjs';
+import { verificar } from './verificar.mjs';
 
 const args = process.argv.slice(2), opts = {}, pos = [];
 for (let i = 0; i < args.length; i++) { const a = args[i]; if (!a.startsWith('--')) pos.push(a); else if (a === '--nao-abrir') opts.naoAbrir = true; else opts[a.slice(2)] = args[++i]; }
@@ -40,11 +47,12 @@ const VALIDAR = ferramenta('canal-publicacao', 'validar.mjs'), SEMANA = ferramen
 const { moldeDaFrase, primeiraFrase, MOLDES } = await import(new URL('../../canal-producao/tools/moldes.mjs', import.meta.url))
   .catch(() => ({ moldeDaFrase: () => null, primeiraFrase: (s) => String(s || '').split(/(?<=[.!?])\s/)[0], MOLDES: {} }));
 
-const temClaude = (() => { const r = spawnSync(WIN ? 'where' : 'which', [CFG.claude], { encoding: 'utf8' }); return r.status === 0; })();
+const temClaude = path.isAbsolute(CFG.claude) ? fs.existsSync(CFG.claude) : spawnSync(WIN ? 'where' : 'which', [CFG.claude], { encoding: 'utf8' }).status === 0; // "claude" no PATH ou o caminho completo no config.json
 
 // ---------- utilidades ----------
 const ler = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
 const gravarJSON = (f, o, ind = 2) => fs.writeFileSync(f, JSON.stringify(o, null, ind) + '\n');
+const falado = (t) => String(t || '').split('\n').filter((l) => l.trim() && !l.trim().startsWith('#')).join(' '); // roteiro sem as linhas de comentário
 const rel = (de, f) => path.relative(de, f).split(path.sep).join('/');
 const dentro = (base, f) => { const r = path.relative(base, f); return r && !r.startsWith('..') && !path.isAbsolute(r); };
 const sem = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
@@ -70,7 +78,7 @@ function abrirPasta(p) {
 }
 
 // ---------- canal.md (perfil) ----------
-const CAMPOS = ['Nicho', 'Público', 'Formato', 'Persona', 'Voz (Voice Studio)', 'Estilo da voz', 'Tom', 'Plataformas', 'Frequência', 'Horários',
+const CAMPOS = ['Nicho', 'Público', 'Formato', 'Persona', 'Voz (Voice Studio)', 'Estilo da voz', 'Tom', 'Frequência', 'Horários',
   'Conteúdo para crianças (YouTube)', 'Hashtags fixas', 'Palavras-chave do nicho', 'Concorrentes de referência', 'Evitar'];
 function lerPerfil(canal) {
   const t = ler(path.join(canal, 'canal.md')), campos = {};
@@ -142,7 +150,7 @@ function videosDoLote(canal, loteDir) {
     const pubDir = path.join(d, 'publicacao'), capas = fs.existsSync(pubDir) ? fs.readdirSync(pubDir).filter((f) => /^capa-vertical.*\.(jpg|png)$/i.test(f)).sort() : [];
     let capa = pub?.capa?.vertical ? path.join(d, pub.capa.vertical) : capas[0] ? path.join(pubDir, capas[0]) : null;
     if (!capa) { const c = path.join(d, 'publicacao', 'candidatos.jpg'); if (fs.existsSync(c)) capa = c; }
-    const rt = roteiroDe(d, proj), frase = rt ? primeiraFrase(rt.texto) : '';
+    const rt = roteiroDe(d, proj), frase = rt ? primeiraFrase(falado(rt.texto)) : '';
     const total = +(/TOTAL = (\d+)/.exec(ler(path.join(d, 'web', 'timing.js'))) || [])[1] || null;
     const frames = fs.existsSync(path.join(d, 'frames')) ? fs.readdirSync(path.join(d, 'frames')).filter((f) => /^f\d{4}\.jpg$/.test(f)).length : 0;
     const status = v.status || 'ideia';
@@ -155,7 +163,7 @@ function videosDoLote(canal, loteDir) {
       pasta: rel(canal, d), capa: capa && fs.existsSync(capa) ? rel(canal, capa) : null, capas: capas.map((f) => rel(canal, path.join(pubDir, f))),
       mp4: mp4 ? rel(canal, path.join(d, 'out', mp4)) : null, frames: total ? { n: frames, total } : null,
       qa: qa ? { ok: qa.ok, avisos: qa.avisos || [], falhas: qa.falhas || [] } : null,
-      pub: pub ? { titulo: pub.youtube?.titulo || pub.titulo || '', descricao: pub.youtube?.descricao || '', tags: pub.youtube?.tags || [], legendaTT: pub.tiktok?.legenda || '', alternativos: pub.titulosAlternativos || [] } : null,
+      pub: pub ? { titulo: pub.youtube?.titulo || pub.titulo || '', descricao: pub.youtube?.descricao || '', tags: pub.youtube?.tags || [], alternativos: pub.titulosAlternativos || [] } : null,
       agendamento: v.agendamento || pub?.agendamento || null, postado: v.postado || null,
       youtube: yt?.id ? { id: yt.id, url: yt.url, publicaEm: yt.publicaEm || null, enviadoEm: yt.enviadoEm || null } : null,
     };
@@ -246,9 +254,10 @@ const FERRAMENTAS_CLAUDE = ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'Skill', 'T
   ...['node', 'npm', 'npx', 'py', 'python', 'python3', 'ffmpeg', 'ffprobe', 'git', 'sh', 'bash', 'ls', 'mkdir', 'cp', 'mv', 'cat', 'find'].map((c) => `Bash(${c}:*)`)];
 const REGRAS_SEM_DONO = `
 
-Regras desta execução: você foi chamado pelo app Central dos Canais (claude -p), sem ninguém acompanhando.
+Regras desta execução: você foi chamado pelo app Dark Shark (claude -p), sem ninguém acompanhando.
 - Não use AskUserQuestion. Quando precisar de uma decisão do usuário, siga a opção mais segura, anote a pergunta (e o que escolheu) em pendencias.md na pasta do lote (ou na pasta do canal, se não houver lote) e continue.
-- Nunca envie nada para o YouTube, TikTok ou qualquer rede, e não marque vídeo como postado: o envio é feito pelo usuário no app.
+- Se o Voice Studio estiver fechado (o narrar sai com código 4), anote em pendencias.md "abra o Voice Studio e clique em Produzir de novo" e pare.
+- Nunca envie nada para o YouTube ou qualquer rede, e não marque vídeo como postado: o envio é feito pelo usuário no app.
 - No fim, rode "node <skill canal-producao>/tools/lote.mjs status <lote>" nos lotes que mexeu e escreva um resumo curto do que fez e do que ficou pendente.`;
 function pedidoClaude(b, canal) {
   const perfil = lerPerfil(canal), nome = perfil.nome;
@@ -257,7 +266,7 @@ function pedidoClaude(b, canal) {
       const n = Math.min(Math.max(+b.quantidade || 7, 1), 30);
       return `Canal "${nome}" (pasta atual). Use a skill canal-producao para montar um lote novo de ${n} vídeos${b.ideias ? ` com estas ideias da pauta: ${b.ideias}` : ', a partir das ideias de prioridade alta da pauta.md (se faltar ideia, use a skill canal-pesquisa para completar a pauta antes)'}.
 Leia o último relatório da semana em pesquisa/ para escolher os moldes de gancho e grave "molde" em cada vídeo do serie.json.
-Faça só até os ROTEIROS: escreva o roteiro de cada vídeo e PARE. Não narre, não gere cenas e não renderize: o usuário revisa e aprova cada roteiro no app (o app grava "roteiroAprovado": true no serie.json).${b.extra ? `\nPedido do usuário: ${b.extra}` : ''}`;
+Faça só até os ROTEIROS (passos 1 e 2 da skill): crie lotes/<data de hoje>/serie.json e grave o roteiro de cada vídeo em lotes/<data>/<id>-<slug>/work/script.txt. Depois PARE: não narre, não gere cenas e não renderize. O usuário revisa e aprova cada roteiro no app (o app grava "roteiroAprovado": true no serie.json) e a produção segue sozinha.${b.extra ? `\nPedido do usuário: ${b.extra}` : ''}`;
     }
     case 'continuar': {
       const ld = pastaLote(canal, b.lote), s = lerJSON(path.join(ld, 'serie.json'), { videos: [] });
@@ -267,8 +276,16 @@ Faça só até os ROTEIROS: escreva o roteiro de cada vídeo e PARE. Não narre,
 Faça a narração, as cenas, o render e o QA de cada um, depois prepare a publicação (skill canal-publicacao: título, descrição, tags, capas A/B/C, validar.mjs) e monte o calendário se ainda não houver agendamento.
 Pare quando os vídeos estiverem em "publicacao-ok". NÃO rode "lote.mjs enviar": o usuário sobe pelo app.${b.extra ? `\nPedido do usuário: ${b.extra}` : ''}`;
     }
+    case 'montar': {
+      const ld = pastaLote(canal, b.lote), v = lerJSON(path.join(ld, 'serie.json'), { videos: [] }).videos.find((x) => x.id === b.ids);
+      if (!v) throw new Erro(`Vídeo ${b.ids} não está no lote ${b.lote}`);
+      return `Canal "${nome}" (pasta atual). Skill canal-producao, seção "Vídeo a vídeo": produza SÓ o vídeo ${v.id} ("${v.titulo || v.slug}", formato ${v.modo ? `${v.skill}/${v.modo}` : v.skill}) do lote lotes/${b.lote}, até as cenas aprovadas.
+O roteiro aprovado está em lotes/${b.lote}/${v.id}-${v.slug}/work/script.txt: não mude o texto.
+Faça: o projeto do formato, a narração (work/narracao.txt e "lote.mjs narrar lotes/${b.lote} --ids ${v.id}"), o timing ("lote.mjs timing lotes/${b.lote} --ids ${v.id}"), as cenas e o som pela skill do formato e confira as stills. Quando estiverem boas, grave "status": "stills-ok" neste vídeo no serie.json.${v.status === 'erro' ? `\nO render deste vídeo falhou antes: leia o fim de lotes/${b.lote}/lote.log e corrija a causa antes de marcar "stills-ok".` : ''}
+NÃO renderize o vídeo inteiro e NÃO prepare a publicação: o app faz o render e chama a publicação depois.${b.extra ? `\nPedido do usuário: ${b.extra}` : ''}`;
+    }
     case 'publicacao':
-      return `Canal "${nome}" (pasta atual). Prepare a publicação (skill canal-publicacao) dos vídeos ${b.ids || 'prontos (status "pronto")'} do lote lotes/${b.lote}: título, descrição, tags, capas A/B/C e validar.mjs até sair sem erro. Não envie nada.${b.extra ? `\nPedido do usuário: ${b.extra}` : ''}`;
+      return `Canal "${nome}" (pasta atual). Prepare a publicação (skill canal-publicacao, modo lote) dos vídeos ${b.ids || 'prontos (status "pronto")'} do lote lotes/${b.lote}: título, descrição, tags, capas A/B/C e validar.mjs até sair sem erro. Não envie nada: o usuário confere e clica em Subir no app.${b.extra ? `\nPedido do usuário: ${b.extra}` : ''}`;
     case 'pesquisa':
       return `Canal "${nome}" (pasta atual). Use a skill canal-pesquisa para ver as tendências do nicho deste canal agora e atualize a pauta.md com ideias originais priorizadas.${b.extra ? `\nPedido do usuário: ${b.extra}` : ''}`;
     case 'livre':
@@ -276,6 +293,70 @@ Pare quando os vídeos estiverem em "publicacao-ok". NÃO rode "lote.mjs enviar"
       return `Canal "${nome}" (pasta atual). ${b.extra}`;
     default: throw new Erro('Tipo de pedido desconhecido.');
   }
+}
+
+// ---------- produção automática (vídeo a vídeo) ----------
+const producoes = new Map(); // "<canal>/<lote>" → { canal, lote, videos: { id: { etapa, erro } }, inicio, fim, parado }
+const FEITO = ['publicacao-ok', 'enviado-privado', 'agendado', 'postado'];
+const publicaProducao = (p) => ({ canal: p.canal, lote: p.lote, inicio: p.inicio, fim: p.fim, parado: !!p.parado, videos: Object.fromEntries(Object.entries(p.videos).map(([id, x]) => [id, { etapa: x.etapa, erro: x.erro }])) });
+const videoDoLote = (ld, id) => { statusDoLote(ld); return lerJSON(path.join(ld, 'serie.json'), { videos: [] }).videos.find((v) => v.id === id) || {}; };
+function tarefaClaude(o) {
+  return novaTarefa({ ...o, fila: 'claude', tipo: 'claude', exe: CFG.claude, args: ['-p', '--permission-mode', 'acceptEdits', '--allowedTools', ...FERRAMENTAS_CLAUDE], cwd: o.cwd });
+}
+function produzir(canalNome, lote, so) {
+  const c = pastaCanal(canalNome), ld = pastaLote(c, lote), chave = `${canalNome}/${lote}`;
+  if (producoes.get(chave) && !producoes.get(chave).fim) throw new Erro('Este lote já está em produção automática. Acompanhe em Tarefas.');
+  if (!temClaude) throw new Erro('A produção automática precisa do Claude Code instalado (comando "claude"). Veja Canais → Configuração.');
+  statusDoLote(ld);
+  const vids = lerJSON(path.join(ld, 'serie.json'), { videos: [] }).videos.filter((v) => v.roteiroAprovado && !FEITO.includes(v.status) && (!so || so.includes(v.id)));
+  if (!vids.length) throw new Erro('Nenhum vídeo deste lote tem roteiro aprovado e produção por fazer.');
+  const p = { canal: canalNome, lote, c, ld, inicio: new Date().toISOString(), fim: null, videos: Object.fromEntries(vids.map((v) => [v.id, { etapa: 'na fila', erro: null }])) };
+  producoes.set(chave, p);
+  const nome = lerPerfil(c).nome;
+  const marcar = (id, etapa, erro = null) => { Object.assign(p.videos[id], { etapa, erro }); };
+  const terminar = () => {
+    if (Object.values(p.videos).some((x) => !['pronto para subir', 'parou', 'parado'].includes(x.etapa))) return;
+    const prontos = Object.values(p.videos).some((x) => x.etapa === 'pronto para subir');
+    if (prontos && !p.parado) tarefaNode({ fila: 'rapida', tipo: 'calendario', titulo: `Calendário · ${nome} · lote ${lote}`, canal: canalNome, lote, args: [LOTE, 'calendario', ld, '--prontos'], cwd: ld, depois: () => { p.fim = new Date().toISOString(); } });
+    else p.fim = new Date().toISOString();
+  };
+  const falhar = (id, porque) => { marcar(id, 'parou', porque); terminar(); };
+  const proximo = (id) => { // decide a etapa pelo status em disco
+    if (p.parado) { marcar(id, 'parado'); return terminar(); }
+    const v = videoDoLote(ld, id);
+    if (FEITO.includes(v.status)) { marcar(id, 'pronto para subir'); return terminar(); }
+    if (v.status === 'pronto') return publicar(id);
+    if (['stills-ok', 'frames-ok', 'renderizando'].includes(v.status)) return render(id);
+    if (v.status === 'erro' && p.videos[id].renderizou) return falhar(id, 'o render falhou (veja o lote.log do lote)');
+    return montar(id, v);
+  };
+  const montar = (id, v) => {
+    if (p.videos[id].montou) return falhar(id, `a montagem terminou com o vídeo em "${v.status}" (veja o log da tarefa e o pendencias.md)`);
+    p.videos[id].montou = true; marcar(id, 'montando (Claude)');
+    tarefaClaude({ titulo: `Montar vídeo ${id} · ${nome} · lote ${lote}`, canal: canalNome, lote, ids: [id], cwd: c, entrada: pedidoClaude({ tipo: 'montar', lote, ids: id }, c) + REGRAS_SEM_DONO,
+      depois: (t) => (t.estado === 'parado' ? (marcar(id, 'parado'), terminar()) : proximo(id)) });
+  };
+  const render = (id) => {
+    if (p.videos[id].renderizou) return falhar(id, 'o render falhou (veja lote.log)');
+    marcar(id, 'renderizando'); p.videos[id].renderizou = true;
+    tarefaNode({ fila: 'producao', tipo: 'render', titulo: `Renderizar ${id} · ${nome} · lote ${lote}`, canal: canalNome, lote, ids: [id], args: [LOTE, 'render', ld, '--ids', id], cwd: ld,
+      depois: (t) => (t.estado === 'parado' ? (marcar(id, 'parado'), terminar()) : proximo(id)) });
+  };
+  const publicar = (id) => {
+    if (p.videos[id].publicou) return falhar(id, 'a publicação não ficou pronta (veja o log da tarefa)');
+    marcar(id, 'publicação (Claude)'); p.videos[id].publicou = true;
+    tarefaClaude({ titulo: `Publicação ${id} · ${nome} · lote ${lote}`, canal: canalNome, lote, ids: [id], cwd: c, entrada: pedidoClaude({ tipo: 'publicacao', lote, ids: id }, c) + REGRAS_SEM_DONO,
+      depois: (t) => (t.estado === 'parado' ? (marcar(id, 'parado'), terminar()) : proximo(id)) });
+  };
+  for (const v of vids) proximo(v.id);
+  return publicaProducao(p);
+}
+function pararProducao(canalNome, lote) {
+  const p = producoes.get(`${canalNome}/${lote}`);
+  if (!p || p.fim) throw new Erro('Este lote não está em produção automática.');
+  p.parado = true;
+  for (const t of tarefas) if (t.canal === canalNome && t.lote === lote && (t.estado === 'rodando' || t.estado === 'na-fila')) pararTarefa(t);
+  return publicaProducao(p);
 }
 
 // ---------- estado geral ----------
@@ -290,6 +371,7 @@ function estado() {
         diario: diario ? { em: diario.em, receita: diario.receita, moeda: diario.moeda } : null, resumo, pauta: lerPautaLinhas(c) };
     }),
     tarefas: tarefas.slice(-60).map(publica).reverse(),
+    producoes: [...producoes.values()].map(publicaProducao),
   };
 }
 
@@ -307,6 +389,9 @@ const rotas = {
   'GET /api/tarefas': () => ({ tarefas: tarefas.slice(-60).map(publica).reverse() }),
   'GET /api/tarefa': (q) => { const t = tarefas.find((x) => x.id === q.get('id')); if (!t) throw new Erro('Tarefa não encontrada', 404); const s = ler(t.log); return { ...publica(t), log: s.length > 60000 ? '…\n' + s.slice(-60000) : s }; },
   'POST /api/tarefa/parar': (q, b) => { const t = tarefas.find((x) => x.id === b.id); if (!t) throw new Erro('Tarefa não encontrada', 404); pararTarefa(t); return publica(t); },
+
+  'GET /api/verificar': async () => verificar(RAIZ),
+  'POST /api/produzir': (q, b) => (b.parar ? pararProducao(b.canal, b.lote) : produzir(b.canal, b.lote, b.ids ? [].concat(b.ids) : null)),
 
   'GET /api/diario': (q) => lerJSON(path.join(pastaCanal(q.get('canal')), 'pesquisa', 'canal-diario.json'), null),
   'GET /api/producao': (q) => ({ lotes: (q.get('canal') ? [pastaCanal(q.get('canal'))] : canaisEm(RAIZ).filter((c) => c !== RAIZ)).flatMap(lotesDe) }),
@@ -359,8 +444,8 @@ const rotas = {
     if (!ACOES_LOTE.has(b.acao)) throw new Erro('Ação desconhecida');
     const extra = [];
     if (b.ids?.length) extra.push('--ids', [].concat(b.ids).join(','));
-    if (b.acao === 'calendario') { if (!/^\d{4}-\d{2}-\d{2}$/.test(b.inicio || '')) throw new Erro('Escolha a data de início.'); extra.push('--inicio', b.inicio); for (const k of ['yt', 'tt', 'por-dia', 'pular', 'fuso']) if (b[k]) extra.push('--' + k, String(b[k])); }
-    if (b.acao === 'postado') { if (!b.id) throw new Erro('Falta o vídeo'); extra.length = 0; extra.push(String(b.id)); if (b.tt) extra.push('--tt', b.tt); if (b.yt) extra.push('--yt', b.yt); }
+    if (b.acao === 'calendario') { if (b.inicio && !/^\d{4}-\d{2}-\d{2}$/.test(b.inicio)) throw new Erro('Data de início inválida.'); for (const k of ['inicio', 'yt', 'por-dia', 'pular', 'fuso']) if (b[k]) extra.push('--' + k, String(b[k])); }
+    if (b.acao === 'postado') { if (!b.id) throw new Erro('Falta o vídeo'); extra.length = 0; extra.push(String(b.id)); if (b.yt) extra.push('--yt', b.yt); }
     if (b.acao === 'enviar' && b.forcar) extra.push('--forcar'); // QA falhou e o usuário confirmou que conferiu o vídeo
     if (b.acao === 'enviar') {
       const u = uploadsHoje(canaisEm(RAIZ).filter((x) => x !== RAIZ)), n = [].concat(b.ids || []).length || 1;
@@ -379,7 +464,7 @@ const rotas = {
     fs.writeFileSync(f, String(b.texto ?? '').replace(/\r\n/g, '\n'));
     const s = path.join(ld, 'serie.json'), serie = lerJSON(s, null), v = serie?.videos.find((x) => x.id === b.id);
     if (v && v.roteiroAprovado) { delete v.roteiroAprovado; gravarJSON(s, serie, 1); } // mudou o texto: precisa aprovar de novo
-    return { ok: true, molde: moldeDaFrase(primeiraFrase(b.texto)) };
+    return { ok: true, molde: moldeDaFrase(primeiraFrase(falado(b.texto))) };
   },
   'POST /api/roteiro/aprovar': (q, b) => {
     const c = pastaCanal(b.canal), ld = pastaLote(c, b.lote), s = path.join(ld, 'serie.json'), serie = lerJSON(s, null);
@@ -397,8 +482,7 @@ const rotas = {
     if (b.titulo != null) { pub.titulo = String(b.titulo).trim(); (pub.youtube ||= {}).titulo = pub.titulo; }
     if (b.descricao != null) (pub.youtube ||= {}).descricao = String(b.descricao).replace(/\r\n/g, '\n');
     if (b.tags != null) (pub.youtube ||= {}).tags = [].concat(b.tags).map((t) => String(t).trim()).filter(Boolean);
-    if (b.legendaTT != null) (pub.tiktok ||= {}).legenda = String(b.legendaTT);
-    if (b.agendamento) { pub.agendamento = { ...(pub.agendamento || {}), ...b.agendamento }; v.agendamento = { ...(v.agendamento || {}), ...b.agendamento }; }
+    if (b.agendamento?.youtube) { pub.agendamento = { youtube: b.agendamento.youtube }; v.agendamento = { youtube: b.agendamento.youtube }; }
     if (b.capa) {
       const nova = path.resolve(c, b.capa); if (!dentro(path.join(d, 'publicacao'), nova) || !fs.existsSync(nova)) throw new Erro('Capa inválida');
       const todas = fs.readdirSync(path.join(d, 'publicacao')).filter((f) => /^capa-vertical.*\.(jpg|png)$/i.test(f)).map((f) => `publicacao/${f}`);
@@ -416,9 +500,8 @@ const rotas = {
     const c = pastaCanal(b.canal), pedido = pedidoClaude(b, c) + REGRAS_SEM_DONO;
     if (b.soTexto || !temClaude) return { claude: false, pedido, pasta: c };
     const ld = b.lote ? pastaLote(c, b.lote) : null;
-    const NOMES = { 'novo-lote': 'Novo lote', continuar: 'Continuar produção', publicacao: 'Preparar publicação', pesquisa: 'Pesquisar tendências', livre: 'Pedido ao Claude' };
-    return publica(novaTarefa({ fila: 'claude', tipo: 'claude', titulo: `${NOMES[b.tipo]} · ${lerPerfil(c).nome}${b.lote ? ' · lote ' + b.lote : ''}`, canal: b.canal, lote: b.lote || null,
-      exe: CFG.claude, args: ['-p', '--permission-mode', 'acceptEdits', '--allowedTools', ...FERRAMENTAS_CLAUDE], cwd: c, entrada: pedido,
+    const NOMES = { 'novo-lote': 'Novo lote (roteiros)', continuar: 'Continuar produção', montar: 'Montar vídeo', publicacao: 'Preparar publicação', pesquisa: 'Pesquisar tendências', livre: 'Pedido ao Claude' };
+    return publica(tarefaClaude({ titulo: `${NOMES[b.tipo]} · ${lerPerfil(c).nome}${b.lote ? ' · lote ' + b.lote : ''}`, canal: b.canal, lote: b.lote || null, cwd: c, entrada: pedido,
       depois: () => { if (ld) statusDoLote(ld); else for (const l of lotesDe(c).slice(0, 2)) statusDoLote(path.join(c, 'lotes', l.lote)); } }));
   },
 };
@@ -448,7 +531,7 @@ const servidor = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': TIPOS['.html'], 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "default-src 'self'; img-src 'self' https://i.ytimg.com https://yt3.ggpht.com https://yt3.googleusercontent.com data:; media-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'" });
       return res.end(html);
     }
-    if (/^\/(app\.js|app\.css|icone\.png)$/.test(url.pathname)) return servirArquivo(req, res, path.join(UI, url.pathname.slice(1)));
+    if (/^\/(app\.js|app\.css|icone\.png|logo\.png)$/.test(url.pathname)) return servirArquivo(req, res, path.join(UI, url.pathname.slice(1)));
     if (url.pathname === '/arquivo') { // capas, MP4: só dentro da pasta dos canais
       if (url.searchParams.get('k') !== CODIGO) throw new Erro('Código da sessão inválido: recarregue a página', 403);
       const f = path.resolve(RAIZ, url.searchParams.get('f') || '');
@@ -474,7 +557,7 @@ servidor.on('error', (e) => {
 });
 servidor.listen(PORTA, '127.0.0.1', () => {
   const end = `http://127.0.0.1:${PORTA}`;
-  console.log(`Central dos Canais em ${end}\nCanais: ${RAIZ}\nClaude Code: ${temClaude ? 'achado (os botões de roteiro/publicação rodam sozinhos)' : 'não achado no PATH (o app mostra o pedido para você colar no Claude)'}\nCtrl+C para fechar.`);
+  console.log(`Dark Shark em ${end}\nCanais: ${RAIZ}\nClaude Code: ${temClaude ? 'achado (os botões de roteiro/publicação rodam sozinhos)' : 'não achado no PATH (o app mostra o pedido para você colar no Claude)'}\nCtrl+C para fechar.`);
   if (!opts.naoAbrir) abrirNoSistema(end);
 });
 const sair = () => { for (const t of tarefas) if (t.estado === 'rodando') pararTarefa(t); process.exit(0); };

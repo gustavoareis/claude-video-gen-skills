@@ -168,7 +168,7 @@ título inteiro e sem erro de português, cartão legível e sem encostar no bon
 Corrigiu o cenas.json → `montar.py` de novo → `previa` de novo.
 
 ## Passo 9 — Render final
-`PY SKILL/avatarzinho/scripts/render.py final reels/01-...` (≈ 1 min por 15 s de vídeo num notebook comum) → `prontos/01-....mp4` (1080x1920, 30 fps, H.264 + AAC, pronto para Shorts e TikTok).
+`PY SKILL/avatarzinho/scripts/render.py final reels/01-...` (≈ 1 min por 15 s de vídeo num notebook comum) → `prontos/01-....mp4` (1080x1920, 30 fps, H.264 + AAC, pronto para o YouTube Shorts).
 Ele também gera `conferir/contato_2fps.jpg` e `conferir/boca_1..3.jpg`: ABRA e confira boca fechando em M/B/P e sem escancarar, olho certo, nada cortado, áudio presente (a linha "arquivo:" mostra).
 Abra o vídeo pro usuário: Windows `start prontos\01-....mp4` · Mac `open prontos/01-....mp4`.
 Música: não coloque. O usuário escolhe a música em alta no próprio app na hora de postar.

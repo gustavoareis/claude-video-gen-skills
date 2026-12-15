@@ -1,5 +1,5 @@
 // Lê tudo o que as outras skills já gravam na pasta de um canal e devolve um resumo pronto para o relatório
-// da semana (semana.mjs) e para o painel (painel.mjs). Só lê: não chama rede nem muda arquivo.
+// da semana (semana.mjs) e para o app (app.mjs). Só lê: não chama rede nem muda arquivo.
 //
 //   historico.json          vídeos de todos os lotes (lote.mjs), com views (yt.mjs meus) e Analytics (youtube.mjs metricas)
 //   lotes/*/serie.json      lotes em andamento; <projeto>/out/qa.json = QA do MP4
@@ -86,8 +86,8 @@ export function lerCanal(canal) {
     const qa = e.projeto ? lerJSON(path.join(canal, e.projeto, 'out', 'qa.json'), null) : null;
     return { chave: e.chave, lote: e.lote, id: e.id, titulo: e.titulo, formato: e.formato || '—', status: e.status, molde, moldeAuto: !e.molde || !!e.moldeAuto,
       gancho: e.gancho || '', pub, noAr, idade: noAr ? diasEntre(pub, agora) : null,
-      ytAgenda: dia(e.agendamento?.youtube || e.postado?.publicaEm), ttAgenda: dia(e.agendamento?.tiktok),
-      yt: e.postado?.youtube || null, tt: e.postado?.tiktok || null, capa: e.capa || null, arquivo: e.arquivo || null,
+      ytAgenda: dia(e.agendamento?.youtube || e.postado?.publicaEm),
+      yt: e.postado?.youtube || null, capa: e.capa || null, arquivo: e.arquivo || null,
       qa: qa ? (qa.ok ? (qa.avisos?.length ? 'aviso' : 'ok') : 'falhou') : null, qaFalhas: qa?.falhas || [], m: metricasDe(e) };
   });
 
@@ -113,13 +113,11 @@ export function lerCanal(canal) {
 
   // pendências
   const ate = (n) => new Date(Date.parse(agora) + n * 864e5).toISOString().slice(0, 10);
-  const tiktok = vids.filter((v) => v.ttAgenda && v.ttAgenda <= agora && !v.tt && v.arquivo).sort((a, b) => a.ttAgenda.localeCompare(b.ttAgenda));
   const calendario = [];
   for (const v of vids) {
-    if (v.ytAgenda && v.ytAgenda >= agora && v.ytAgenda <= ate(14)) calendario.push({ data: v.ytAgenda, rede: 'YouTube', titulo: v.titulo, capa: v.capa, feito: !!v.yt, link: v.yt });
-    if (v.ttAgenda && v.ttAgenda >= agora && v.ttAgenda <= ate(14)) calendario.push({ data: v.ttAgenda, rede: 'TikTok', titulo: v.titulo, capa: v.capa, feito: !!v.tt, link: v.tt });
+    if (v.ytAgenda && v.ytAgenda >= agora && v.ytAgenda <= ate(14)) calendario.push({ data: v.ytAgenda, titulo: v.titulo, capa: v.capa, enviado: !!v.yt, link: v.yt });
   }
-  calendario.sort((a, b) => a.data.localeCompare(b.data) || a.rede.localeCompare(b.rede));
+  calendario.sort((a, b) => a.data.localeCompare(b.data));
 
   // lotes ainda com vídeo em produção
   const lotes = {};
@@ -135,7 +133,7 @@ export function lerCanal(canal) {
       producao: conta((v) => PRODUCAO.includes(v.status)), erros: conta((v) => v.status === 'erro' || v.qa === 'falhou') },
     geral, moldes, formatos, recomendacoes: rec, pauta: lerPauta(canal),
     semana: semana.map(resumo), morreram: morreram.map(resumo), melhores: [...comDados].sort((a, b) => (b.m.vdia ?? -1) - (a.m.vdia ?? -1)).slice(0, 5).map(resumo),
-    tiktok: tiktok.map((v) => ({ titulo: v.titulo, data: v.ttAgenda, arquivo: v.arquivo, capa: v.capa })), calendario, lotes: emAndamento,
+    calendario, lotes: emAndamento,
   };
 }
 const resumo = (v) => ({ titulo: v.titulo, formato: v.formato, molde: v.molde, moldeNome: MOLDES[v.molde]?.nome || v.molde || '—', gancho: v.gancho, pub: v.pub, idade: v.idade, capa: v.capa, yt: v.yt, ...v.m });

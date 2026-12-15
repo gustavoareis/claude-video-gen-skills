@@ -9,7 +9,7 @@ Dois formatos:
 | Tamanho | 1080x1920 (9:16) | **1920x1080 (16:9), o formato nativo da biblioteca** |
 | Duração | 20 a 45 s | 1 a 15 min, em capítulos |
 | Roteiro | uma frase = um plano | capítulos de 1 a 3 min, cada um com começo, meio e fecho; uma fala = um plano |
-| Trilha | só efeitos e ambiente do estilo, bem baixos (a música em alta entra no app, no Shorts/TikTok) | trilha original do estilo, ~10 dB abaixo da voz |
+| Trilha | só efeitos e ambiente do estilo, bem baixos (a música em alta entra no app, no Shorts) | trilha original do estilo, ~10 dB abaixo da voz |
 | Extras | CTA parado 2 s no fim | `capitulos.txt` (para a descrição do YouTube), `.srt` |
 
 Você faz tudo; o usuário só escolhe o estilo, aprova o roteiro e assiste.
@@ -68,7 +68,7 @@ Leia `$LIB/AGENTS.md` e faça o que ele manda, com o `$LIB/plugin/skills/lemo-op
 | conferir a voz com Whisper (`asr_check.py`) | `PY SKILL/comum/transcrever.py "<caminho ABSOLUTO>/voices/l01.wav" --roteiro <texto da fala num .txt>`, por amostragem no longo (o gancho, os nomes próprios, o CTA) e em toda fala no short |
 | perguntar língua, voz, storyboard | já decidido: português, a voz do canal (Voice Studio), storyboard só se o usuário pediu |
 | trilha musical | **short:** sem trilha, só efeitos e ambiente do próprio estilo (`core/audio`), bem baixos. **Longo:** trilha original do estilo (TECHNIQUE §5), ~10 dB abaixo da voz |
-| zonas da tela | **short:** desenho e textos do estilo entre y 250 e 1200; legenda centrada em y ~1350; abaixo de 1450 só fundo (interface do Shorts/TikTok). **Longo:** a caixa de legenda do próprio estilo, embaixo, sem nada importante sob ela |
+| zonas da tela | **short:** desenho e textos do estilo entre y 250 e 1200; legenda centrada em y ~1350; abaixo de 1450 só fundo (interface do Shorts). **Longo:** a caixa de legenda do próprio estilo, embaixo, sem nada importante sob ela |
 | legendas | **sempre**, queimadas na página no desenho do estilo, grupos de até ~22 caracteres (short) ou ~42 (longo), palavra falada destacada na cor de destaque do estilo, letra ≥ 56 px no short e ≥ 40 px no longo. Use `voices/legenda.json` (não o `words.json`, que tem a grafia fonética). Exporte também o `.srt` (`$LIB/core/render/srt.py`) |
 | final | short: último plano com o CTA grande, parado por 2 s. Longo: fecho do último capítulo + cartão final do canal (5 a 8 s, bom para a tela final do YouTube) |
 | render | `node core/render/video.mjs <projeto> [--size 1080x1920] --fps <do STYLE.md> --workers 3` (com pouca memória, 2). Longo: rode em segundo plano (`run_in_background`), avise o tempo e não fique consultando. `mux.sh ... <fps> <grão do STYLE.md>` |

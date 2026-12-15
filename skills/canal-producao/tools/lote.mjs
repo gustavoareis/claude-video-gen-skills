@@ -6,9 +6,13 @@
 //   node lote.mjs timing     <serie.json> [--ids 01,02]          roda tools/timing.mjs onde há voz + roteiro
 //   node lote.mjs render     <serie.json> [--ids 01,02]          render → audio → mix → finish, um vídeo por vez (rode em background); no fim, o qa
 //   node lote.mjs qa         <serie.json> [--ids 01,02]          checagem automática do MP4 final (preto, congelado, silêncio, volume, formato)
-//   node lote.mjs calendario <serie.json> --inicio 2026-12-15 [--yt 18:00] [--tt 19:00] [--por-dia 1] [--pular sab,dom] [--fuso -03:00]
-//   node lote.mjs postado    <serie.json> <id> [--yt <url>] [--tt <url>] [--data AAAA-MM-DD]   marca o vídeo como publicado
-//   node lote.mjs enviar     <serie.json> [--ids 01,02] [--forcar]  sobe no YouTube (agendado) os vídeos com publicação pronta e QA ok
+//   node lote.mjs calendario <serie.json> [--prontos] [--inicio AAAA-MM-DD] [--yt 18:00] [--por-dia 1] [--pular sab,dom] [--fuso -03:00]
+//                                                                 sem opções: horários e frequência do canal.md, a partir do dia seguinte
+//                                                                 ao último vídeo já agendado do canal. --prontos: só os vídeos prontos
+//                                                                 (MP4 + publicação) ainda sem data futura; os outros ficam como estão
+//   node lote.mjs postado    <serie.json> <id> [--yt <url>] [--data AAAA-MM-DD]   marca o vídeo como publicado (subido fora do lote.mjs)
+//   node lote.mjs enviar     <serie.json> [--ids 01,02] [--forcar]  sobe no YouTube (agendado) os vídeos com publicação pronta e QA ok;
+//                                                                 vídeo sem data, ou com a data já passada, ganha o próximo horário livre do canal
 //   node lote.mjs limpar     <serie.json | pastaDoCanal> [--apagar] [--incluir-agendados]
 //                                                                 apaga frames/, stills/, node_modules/ e áudios intermediários dos vídeos já no ar
 //   node lote.mjs historico  <pastaDoCanal>                       refaz o histórico do canal a partir de todos os lotes
@@ -19,7 +23,8 @@
 //
 // serie.json fica em <canal>/lotes/<data>/ e cada vídeo é uma pasta de projeto ao lado dele:
 // { "canal": "...", "videos": [ { "id": "01", "slug": "geladeira-francesa", "skill": "video-low-poly",
-//     "titulo": "...", "status": "roteiro", "agendamento": { "youtube": "...", "tiktok": "..." } } ] }
+//     "titulo": "...", "status": "roteiro", "roteiroAprovado": true, "agendamento": { "youtube": "..." } } ] }
+// O roteiro de cada vídeo fica sempre em <id>-<slug>/work/script.txt (o app mostra e edita dali).
 // A pasta de cada vídeo é "<id>-<slug>". O status é recalculado a partir dos arquivos em disco.
 // Vídeos da skill video-animado ("skill": "video-animado", "modo": "desenhado|estilos|3d|avatarzinho",
 // "projeto": pasta do projeto do modo, relativa ao lote ou absoluta): o narrar e o render chamam os scripts do modo
@@ -29,7 +34,6 @@
 // Opções: --animados <pasta da skill video-animado> e --py <python do ~/.video-skills> se não forem achados sozinhos.
 // Molde do gancho: "molde": "<id>" em cada vídeo (lista em moldes.mjs: pergunta, numero, e-se, erro-comum, segredo,
 // contraste, historia, afirmacao). Vai para o histórico com a 1ª frase; sem ele, é adivinhado pela frase.
-// Depois de status, postado, enviar, calendario e historico, o painel dos canais (skill canal-painel) é refeito.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
@@ -39,7 +43,7 @@ import { MOLDES, moldeDaFrase, primeiraFrase } from './moldes.mjs';
 
 const [cmd, arq, ...resto] = process.argv.slice(2);
 const opts = {}, pos = [];
-const FLAGS = new Set(['apagar', 'incluir-agendados', 'forcar']);
+const FLAGS = new Set(['apagar', 'incluir-agendados', 'forcar', 'prontos']);
 for (let i = 0; i < resto.length; i++) { const a = resto[i]; if (!a.startsWith('--')) pos.push(a); else if (FLAGS.has(a.slice(2))) opts[a.slice(2)] = true; else opts[a.slice(2)] = resto[++i]; }
 if (!cmd || !arq) { console.log(fs.readFileSync(new URL(import.meta.url), 'utf8').split('\nimport')[0]); process.exit(cmd ? 1 : 0); }
 let SERIE, LOTE, serie;
@@ -118,7 +122,7 @@ function status() {
     const e = estado(v); v.status = e;
     const d = voz(v) ? dur(path.join(dir(v), voz(v))) : null, t = total(v), n = nFrames(v);
     const est = palavras(v) ? `${Math.round(palavras(v) / 2.9)} s` : '—';
-    const ag = v.agendamento ? Object.entries(v.agendamento).map(([k, x]) => `${k === 'youtube' ? 'YT' : 'TT'} ${x.slice(5, 16).replace('T', ' ')}`).join(', ') : '—';
+    const ag = v.agendamento?.youtube ? v.agendamento.youtube.slice(5, 16).replace('T', ' ') : '—';
     const q = lerJSON(path.join(dir(v), 'out', 'qa.json'), null), qa = !q ? '—' : q.ok ? (q.avisos.length ? `ok (${q.avisos.length} aviso${q.avisos.length > 1 ? 's' : ''})` : 'ok') : 'FALHOU';
     return `| ${v.id} | ${v.slug} | ${formato(v)} | ${e} | ${d ? d.toFixed(1) + ' s' : '—'} (est. ${est}) | ${t ? `${n}/${t}` : '—'} | ${mp4(v) || '—'} | ${qa} | ${ag} |`;
   });
@@ -164,8 +168,7 @@ function narrar() {
   if (anim.length) narrarAnimados(anim, cfg);
   if (!kits.length) { status(); return; }
   const vz = opts['voz-mjs'] ? path.resolve(opts['voz-mjs']) : path.resolve(AQUI, '../../voz/tools/voz.mjs'); // skill voz, ao lado
-  const alt = path.resolve(AQUI, '../../free-voice/tools/voz.mjs'); // nome antigo da skill voz
-  const script = fs.existsSync(vz) ? vz : fs.existsSync(alt) ? alt : null;
+  const script = fs.existsSync(vz) ? vz : null;
   if (!script) { console.log(`Não achei voz.mjs (skill voz). Passe --voz-mjs <caminho>.`); process.exit(1); }
   if (!cfg.voz) { console.log('Falta a voz: rode "voz.mjs vozes", peça ao usuário para escolher e grave "- Voz (Voice Studio): <id>" no canal.md (ou passe --voz).'); process.exit(1); }
   const pasta = path.join(LOTE, 'audios'); fs.mkdirSync(pasta, { recursive: true });
@@ -354,28 +357,63 @@ function qa() {
   status();
 }
 
-function calendario() {
-  if (!opts.inicio) { console.log('Falta --inicio AAAA-MM-DD'); process.exit(1); }
-  const yt = (opts.yt || '18:00').split(','), tt = (opts.tt || opts.yt || '19:00').split(','), porDia = +(opts['por-dia'] || Math.max(yt.length, 1));
+// horários e frequência do canal.md: "- Horários: 18:00" (ou "YouTube 12:00 e 18:00"), "- Frequência: 2 por dia"
+function agendaDoCanal() {
+  const canal = canalDe(LOTE), cm = canal && path.join(canal, 'canal.md'), txt = cm && fs.existsSync(cm) ? fs.readFileSync(cm, 'utf8') : '';
+  let h = /^-\s*Hor[aá]rios?[^:\n]*:\s*(.+)$/im.exec(txt)?.[1] || '';
+  const yt = /youtube/i.exec(h); if (yt) h = h.slice(yt.index).split(/tiktok|instagram|reels/i)[0]; // ignora horários de outras redes (perfis antigos)
+  const horas = [...h.matchAll(/(\d{1,2})[:h](\d{2})/g)].map((m) => `${m[1].padStart(2, '0')}:${m[2]}`);
+  const porDia = +(/(\d+)\s*(?:v[ií]deos?\s*)?(?:por|\/)\s*dia/i.exec(/^-\s*Frequ[eê]ncia:\s*(.+)$/im.exec(txt)?.[1] || '')?.[1] || 0);
+  return { horas, porDia };
+}
+const diaLocal = (t) => new Date(t - new Date(t).getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+const jaEnviado = (v) => !!(v.postado || lerJSON(path.join(dir(v), 'publicacao', 'youtube.json'), null)?.id);
+
+// distribui os vídeos da fila nos próximos horários livres do canal; devolve as linhas da tabela do calendário
+function agendar(fila) {
+  const cfg = agendaDoCanal();
+  const yt = (opts.yt ? opts.yt.split(',') : cfg.horas.length ? cfg.horas : ['18:00']).map((x) => x.trim());
+  const porDia = +(opts['por-dia'] || cfg.porDia || yt.length);
   const fuso = opts.fuso || '-03:00';
   const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sab'];
-  const pular = new Set((opts.pular || '').split(',').map((s) => s.trim().slice(0, 3).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')).filter(Boolean));
-  let dia = new Date(opts.inicio + 'T12:00:00Z'), slot = 0;
+  const pular = new Set((opts.pular || '').split(',').map((s) => s.trim().slice(0, 3).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')).filter(Boolean));
+  let inicio = opts.inicio;
+  if (!inicio) { // o dia seguinte ao último vídeo já agendado do canal (fora os desta fila), e nunca antes de amanhã
+    const canal = canalDe(LOTE), naFila = new Set(fila.map((v) => `${path.basename(LOTE)}/${v.id}-${v.slug}`));
+    const firme = (st) => ['pronto', 'publicacao-ok', 'enviado-privado', 'agendado', 'postado'].includes(st); // datas de vídeos inacabados são provisórias
+    const outros = serie.videos.filter((v) => !fila.includes(v) && firme(estado(v))).map((v) => v.postado?.publicaEm || v.agendamento?.youtube);
+    const datas = [...(lerJSON(canal ? path.join(canal, 'historico.json') : '', { videos: [] }).videos || [])
+      .filter((e) => !naFila.has(e.chave) && !e.chave.startsWith(path.basename(LOTE) + '/') && firme(e.status)).map((e) => e.postado?.publicaEm || e.agendamento?.youtube), ...outros].filter(Boolean).map((d) => d.slice(0, 10));
+    const amanha = diaLocal(Date.now() + 864e5), ultimo = datas.sort().at(-1);
+    inicio = ultimo && ultimo >= amanha ? new Date(Date.parse(ultimo + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10) : amanha;
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(inicio)) { console.log('--inicio precisa ser AAAA-MM-DD'); process.exit(1); }
+  let dia = new Date(inicio + 'T12:00:00Z'), slot = 0;
   const linhas = [];
-  for (const v of serie.videos) {
+  for (const v of fila) {
     while (pular.has(DIAS[dia.getUTCDay()])) dia = new Date(dia.getTime() + 864e5);
-    const data = dia.toISOString().slice(0, 10);
-    v.agendamento = { youtube: `${data}T${yt[slot % yt.length]}:00${fuso}`, tiktok: `${data}T${tt[slot % tt.length]}:00${fuso}` };
-    linhas.push(`| ${DIAS[dia.getUTCDay()]} ${data.split('-').reverse().join('/')} | ${yt[slot % yt.length]} | ${tt[slot % tt.length]} | ${v.id} | ${v.titulo || v.slug} | \`${v.id}-${v.slug}/publicacao/publicacao.md\` |`);
+    const data = dia.toISOString().slice(0, 10), hora = yt[slot % yt.length];
+    v.agendamento = { youtube: `${data}T${hora}:00${fuso}` };
+    linhas.push(`| ${DIAS[dia.getUTCDay()]} ${data.split('-').reverse().join('/')} | ${hora} | ${v.id} | ${v.titulo || v.slug} |`);
     const pj = path.join(dir(v), 'publicacao', 'publicacao.json');
     if (fs.existsSync(pj)) { const p = JSON.parse(fs.readFileSync(pj, 'utf8')); p.agendamento = v.agendamento; fs.writeFileSync(pj, JSON.stringify(p, null, 2) + '\n'); }
     if (++slot >= porDia) { slot = 0; dia = new Date(dia.getTime() + 864e5); }
   }
   salvar();
-  const md = [`# Calendário de postagem — ${serie.canal || path.basename(LOTE)}`, '', `Fuso ${fuso}. YouTube: "lote.mjs enviar" sobe e agenda tudo. TikTok: manual, abra o publicacao.md de cada vídeo e use "Programar".`, '',
-    '| Dia | YouTube | TikTok | # | Vídeo | Textos |', '|---|---|---|---|---|---|', ...linhas, '', '- [ ] marque aqui o que já foi agendado'].join('\n');
+  return { linhas, resumo: `Fuso ${fuso}. ${porDia} por dia, às ${yt.join(', ')}.` };
+}
+
+function calendario() {
+  const futura = (v) => Date.parse(v.agendamento?.youtube || '') > Date.now();
+  const fila = alvo().filter((v) => !jaEnviado(v) && (!opts.prontos || (['pronto', 'publicacao-ok'].includes(estado(v)) && !futura(v)))); // o que já subiu mantém a data do YouTube
+  if (!fila.length) { console.log(opts.prontos ? 'Nenhum vídeo pronto sem envio: nada para agendar.' : 'Todos os vídeos deste lote já foram enviados: nada para agendar.'); return; }
+  const { linhas, resumo } = agendar(fila);
+  const todas = serie.videos.filter((v) => v.agendamento?.youtube).sort((a, b) => a.agendamento.youtube.localeCompare(b.agendamento.youtube))
+    .map((v) => { const d = new Date(Date.parse(v.agendamento.youtube.slice(0, 10) + 'T12:00:00Z')); return `| ${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sab'][d.getUTCDay()]} ${v.agendamento.youtube.slice(0, 10).split('-').reverse().join('/')} | ${v.agendamento.youtube.slice(11, 16)} | ${v.id} | ${v.titulo || v.slug}${jaEnviado(v) ? ' (já no YouTube)' : ''} |`; });
+  const md = [`# Calendário de postagem — ${serie.canal || path.basename(LOTE)}`, '', `${resumo} O botão Subir do app (ou "lote.mjs enviar") sobe cada vídeo agendado para essa hora; se a data passar antes de subir, ele ganha o próximo horário livre.`, '',
+    '| Dia | Hora | # | Vídeo |', '|---|---|---|---|', ...todas].join('\n');
   fs.writeFileSync(path.join(LOTE, 'calendario.md'), md + '\n');
-  console.log(md);
+  console.log(`Agendados agora:\n${linhas.join('\n')}\n\n${md}`);
 }
 
 // ---------- histórico do canal ----------
@@ -434,14 +472,14 @@ function historicoMd(h, canal) {
   const fmt = (x) => (x == null ? '—' : x >= 1e6 ? (x / 1e6).toFixed(1).replace('.', ',') + ' mi' : x >= 1e3 ? (x / 1e3).toFixed(1).replace('.', ',') + ' mil' : String(x));
   const dt = (iso) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '—');
   const linhas = h.videos.map((e) => {
-    const yt = e.postado?.youtube ? `[YT](${e.postado.youtube})` : '', tt = e.postado?.tiktok ? `[TT](${e.postado.tiktok})` : '';
+    const yt = e.postado?.youtube ? `[YouTube](${e.postado.youtube})` : '';
     const mt = e.metricas?.youtube, ya = e.metricas?.youtubeAnalytics;
-    return `| ${dt(e.postado?.data || e.agendamento?.youtube)} | ${e.lote} #${e.id} | ${String(e.titulo).replace(/\|/g, '/')} | ${e.formato || '—'} | ${e.molde ? MOLDES[e.molde]?.nome || e.molde : '—'}${e.moldeAuto ? '*' : ''} | ${e.status} | ${[yt, tt].filter(Boolean).join(' ') || '—'} | ${mt ? `${fmt(mt.views)} (${fmt(mt.viewsDia)}/dia, ${dt(mt.em)})` : '—'}${ya?.assistidoPct != null ? ` · ${Math.round(ya.assistidoPct)} % assistido` : ''} | ${e.arquivo ? `[mp4](${e.arquivo})` : '—'} |`;
+    return `| ${dt(e.postado?.data || e.agendamento?.youtube)} | ${e.lote} #${e.id} | ${String(e.titulo).replace(/\|/g, '/')} | ${e.formato || '—'} | ${e.molde ? MOLDES[e.molde]?.nome || e.molde : '—'}${e.moldeAuto ? '*' : ''} | ${e.status} | ${yt || '—'} | ${mt ? `${fmt(mt.views)} (${fmt(mt.viewsDia)}/dia, ${dt(mt.em)})` : '—'}${ya?.assistidoPct != null ? ` · ${Math.round(ya.assistidoPct)} % assistido` : ''} | ${e.arquivo ? `[mp4](${e.arquivo})` : '—'} |`;
   });
   const comViews = h.videos.filter((e) => e.metricas?.youtube?.viewsDia != null).sort((a, b) => b.metricas.youtube.viewsDia - a.metricas.youtube.viewsDia);
   return [`# Histórico — ${nome}`, '', `${h.videos.length} vídeo(s): ${n('postado')} no ar, ${n('agendado')} agendado(s), ${n('publicacao-ok') + n('pronto') + n('enviado-privado')} pronto(s) para postar, ${h.videos.length - n('postado') - n('agendado') - n('publicacao-ok') - n('pronto') - n('enviado-privado')} em produção. Atualizado em ${new Date().toLocaleString('pt-BR')}.`, '',
     'Gerado pelo lote.mjs (não edite à mão). Data = publicação, ou agendamento se ainda não foi ao ar. Views: `yt.mjs meus <canal>`; % assistido: `youtube.mjs metricas <canal>`.', '',
-    '| Data | Lote | Título | Formato | Molde do gancho | Status | Links | Views YT | Arquivo |', '|---|---|---|---|---|---|---|---|---|', ...linhas, '', '\\* molde adivinhado pela 1ª frase (ponha "molde" no serie.json para fixar).',
+    '| Data | Lote | Título | Formato | Molde do gancho | Status | Link | Views | Arquivo |', '|---|---|---|---|---|---|---|---|---|', ...linhas, '', '\\* molde adivinhado pela 1ª frase (ponha "molde" no serie.json para fixar).',
     ...(comViews.length ? ['', '## Melhores por views/dia', '', ...comViews.slice(0, 5).map((e, i) => `${i + 1}. ${e.titulo} — ${fmt(e.metricas.youtube.viewsDia)}/dia (${e.formato})`)] : []), ''].join('\n');
 }
 
@@ -451,8 +489,7 @@ function postado() {
   if (opts.yt && !ytId(opts.yt)) { console.log('Link do YouTube não reconhecido: ' + opts.yt); process.exit(1); }
   v.postado = { ...(v.postado || {}), data: opts.data || v.postado?.data || new Date().toISOString().slice(0, 10) };
   if (opts.yt) { v.postado.youtube = opts.yt; v.postado.youtubeId = ytId(opts.yt); }
-  if (opts.tt) v.postado.tiktok = opts.tt;
-  console.log(`${v.id}: postado em ${v.postado.data}${opts.yt ? ' · YT ' + opts.yt : ''}${opts.tt ? ' · TT ' + opts.tt : ''}`);
+  console.log(`${v.id}: postado em ${v.postado.data}${opts.yt ? ' · ' + opts.yt : ''}`);
   status();
 }
 
@@ -488,6 +525,11 @@ function enviar() {
     const q = lerJSON(fq, null), velho = !q || fs.statSync(fq).mtimeMs < fs.statSync(path.join(dir(v), 'out', m)).mtimeMs;
     const res = velho ? checar(v) : q;
     if (!res.ok && !opts.forcar) { log(`${v.id}: não enviado, o QA falhou (${res.falhas.join('; ')}). Corrija e rode de novo, ou use --forcar se conferiu o vídeo.`); continue; }
+    const quando = Date.parse(v.agendamento?.youtube || '');
+    if (!(quando > Date.now() + 30 * 6e4)) { // sem data, ou a data já passou (ou falta menos de 30 min): próximo horário livre do canal
+      const antes = v.agendamento?.youtube; agendar([v]);
+      log(`${v.id}: ${antes ? `a data ${antes.slice(0, 16).replace('T', ' ')} já passou` : 'estava sem data'}, agendado para ${v.agendamento.youtube.slice(0, 16).replace('T', ' ')}`);
+    }
     log(`${v.id}: enviando para o YouTube`);
     const r = spawnSync(process.execPath, [yt, 'enviar', dir(v), ...extra], { encoding: 'utf8', maxBuffer: 1 << 24 });
     const saida = (r.stdout || '') + (r.stderr || '');
@@ -538,15 +580,6 @@ function limpar() {
   else console.log(opts.apagar ? `Apagado: ${mb(total)} de ${n} vídeo(s). Roteiro, voz, story.js, publicacao/ e o MP4 ficaram.` : `${n} vídeo(s), ${mb(total)} a liberar. Nada foi apagado: rode de novo com --apagar.`);
 }
 
-// painel de todos os canais (skill canal-painel), refeito em silêncio depois dos comandos que mudam o calendário
-function atualizarPainel() {
-  const canal = cmd === 'historico' ? path.resolve(arq) : LOTE && canalDe(LOTE);
-  const painel = path.resolve(AQUI, '../../canal-painel/tools/painel.mjs');
-  if (!canal || !fs.existsSync(painel) || process.env.SEM_PAINEL) return; // SEM_PAINEL: quem chamou refaz o painel no fim
-  spawnSync(process.execPath, [painel, path.dirname(canal), '--quieto'], { stdio: 'ignore', timeout: 60000 });
-}
-
 const cmds = { status, vozes, narrar, timing, render, qa, calendario, postado, enviar, limpar, historico };
 if (!cmds[cmd]) { console.log('Comando desconhecido: ' + cmd); process.exit(1); }
 await cmds[cmd]();
-if (['status', 'postado', 'enviar', 'calendario', 'historico'].includes(cmd)) atualizarPainel();
