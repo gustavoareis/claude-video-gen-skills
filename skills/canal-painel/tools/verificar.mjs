@@ -75,7 +75,7 @@ export async function verificar(raiz = path.join(os.homedir(), 'canais')) {
   for (const c of canais) {
     const t = ler(path.join(raiz, c, 'canal.md')), campo = (re) => (re.exec(t)?.[1] || '').trim();
     const nome = /^#\s*(.+)/m.exec(t)?.[1]?.trim() || c;
-    const voz = campo(/^-\s*Voz[^:\n]*:\s*(.*)$/im), kids = campo(/^-\s*Conte[uú]do para crian[cç]as[^:\n]*:\s*(.*)$/im), hor = campo(/^-\s*Hor[aá]rios?[^:\n]*:\s*(.*)$/im);
+    const voz = campo(/^-[ \t]*Voz[^:\n]*:[ \t]*(.*)$/im), kids = campo(/^-[ \t]*Conte[uú]do para crian[cç]as[^:\n]*:[ \t]*(.*)$/im), hor = campo(/^-[ \t]*Hor[aá]rios?[^:\n]*:[ \t]*(.*)$/im);
     const faltam = [!voz && 'voz do Voice Studio', !/^(sim|n[aã]o)\b/i.test(kids) && '"conteúdo para crianças" (sim ou não)', !/\d{1,2}[:h]\d{2}/.test(hor) && 'horário de postagem'].filter(Boolean);
     add(`Canal: ${nome}`, 'Perfil (canal.md)', !faltam.length, faltam.length ? `falta ${faltam.join(', ')}` : 'completo', 'No app: Canais → Editar perfil.');
     const logado = fs.existsSync(path.join(raiz, c, '.youtube', 'token.json'));

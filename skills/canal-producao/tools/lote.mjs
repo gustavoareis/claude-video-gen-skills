@@ -190,7 +190,7 @@ function vozes() {
 function configVoz() { // --voz/--estilo > serie.json (voz, estiloVoz) > canal.md ("- Voz (Voice Studio): <id>", "- Estilo da voz: ...")
   const canal = canalDe(LOTE), cm = canal && path.join(canal, 'canal.md'), txt = cm && fs.existsSync(cm) ? fs.readFileSync(cm, 'utf8') : '';
   const linha = (re) => re.exec(txt)?.[1]?.trim().replace(/^`|`$/g, '') || null;
-  return { voz: opts.voz || serie.voz || linha(/^-\s*Voz[^:\n]*:\s*(.+)$/im), estilo: opts.estilo || serie.estiloVoz || linha(/^-\s*Estilo da voz:\s*(.+)$/im), modelo: opts.modelo || serie.modeloVoz || linha(/^-\s*Engine da voz:\s*(.+)$/im) };
+  return { voz: opts.voz || serie.voz || linha(/^-[ \t]*Voz[^:\n]*:[ \t]*(.+)$/im), estilo: opts.estilo || serie.estiloVoz || linha(/^-[ \t]*Estilo da voz:[ \t]*(.+)$/im), modelo: opts.modelo || serie.modeloVoz || linha(/^-[ \t]*Engine da voz:[ \t]*(.+)$/im) };
 }
 
 // endereço do Voice Studio: VOICESTUDIO_URL, senão o "voiceStudio" do <pastaDosCanais>/.painel/config.json (o mesmo que o app usa);
@@ -401,7 +401,7 @@ function qa() {
 // horários e frequência do canal.md: "- Horários: 18:00" (ou "YouTube 12:00 e 18:00"), "- Frequência: 2 por dia"
 function agendaDoCanal() {
   const canal = canalDe(LOTE), cm = canal && path.join(canal, 'canal.md'), txt = cm && fs.existsSync(cm) ? fs.readFileSync(cm, 'utf8') : '';
-  let h = /^-\s*Hor[aá]rios?[^:\n]*:\s*(.+)$/im.exec(txt)?.[1] || '';
+  let h = /^-[ \t]*Hor[aá]rios?[^:\n]*:[ \t]*(.+)$/im.exec(txt)?.[1] || '';
   const yt = /youtube/i.exec(h); if (yt) h = h.slice(yt.index).split(/tiktok|instagram|reels/i)[0]; // ignora horários de outras redes (perfis antigos)
   const horas = [...h.matchAll(/(\d{1,2})[:h](\d{2})/g)].map((m) => `${m[1].padStart(2, '0')}:${m[2]}`);
   const porDia = +(/(\d+)\s*(?:v[ií]deos?\s*)?(?:por|\/)\s*dia/i.exec(/^-\s*Frequ[eê]ncia:\s*(.+)$/im.exec(txt)?.[1] || '')?.[1] || 0);
